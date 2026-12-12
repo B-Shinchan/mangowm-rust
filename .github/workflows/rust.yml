@@ -32,7 +32,7 @@ jobs:
             libglib2.0-dev libinput-dev libpango1.0-dev libpixman-1-dev \
             libseat-dev libudev-dev libwayland-dev libx11-xcb-dev \
             libxcb-composite0-dev libxcb-res0-dev libxkbcommon-dev \
-            libxkbcommon-x11-0 pkg-config wayland-utils weston xauth xterm xvfb xwayland
+            libxkbcommon-x11-0 pkg-config wayland-utils weston xauth xterm xclip wl-clipboard xvfb xwayland
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - name: Build and test
         run: |

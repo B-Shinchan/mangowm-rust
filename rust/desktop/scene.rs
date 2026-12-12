@@ -9,7 +9,11 @@ use smithay::{
     desktop::space::SpaceRenderElements,
 };
 
-pub(crate) type SceneElement<R> = SpaceRenderElements<R, SolidColorRenderElement>;
+pub(crate) mod rounded;
+use rounded::{Mask, Rounded};
+use smithay::backend::renderer::element::{Element, Id};
+use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
+pub(crate) type SceneElement<R> = Rounded<SpaceRenderElements<R, SolidColorRenderElement>>;
 
 const SHADOW_LAYER_ALPHAS: [f32; 4] = [0.22, 0.18, 0.14, 0.10];
 /// Computes up to four nested drop-shadow layer rectangles (innermost-first for Smithay's
@@ -131,14 +135,34 @@ impl Desktop {
             let solid =
                 |buf: &mut SolidColorBuffer, rect: Rectangle<i32, Logical>, color: ColorRgba| {
                     buf.update(rect.size, color.to_premultiplied());
-                    SceneElement::<R>::Element(Wrap::from(SolidColorRenderElement::from_buffer(
-                        buf,
-                        (rect.loc + origin).to_physical_precise_round(scale),
-                        scale,
-                        1.,
-                        Kind::Unspecified,
-                    )))
+                    SpaceRenderElements::<R, SolidColorRenderElement>::Element(Wrap::from(
+                        SolidColorRenderElement::from_buffer(
+                            buf,
+                            (rect.loc + origin).to_physical_precise_round(scale),
+                            scale,
+                            1.,
+                            Kind::Unspecified,
+                        ),
+                    ))
                 };
+            let radius = if entry.presentation == Presentation::Fullscreen {
+                0
+            } else {
+                cfg.border_radius
+            };
+            let rect = Rectangle::new(origin, geometry.size);
+            let mask = Mask::new(
+                rect.to_physical_precise_round(scale),
+                (radius as f64 * scale).round() as i32,
+                0,
+            );
+            let clip = |element| {
+                if radius > 0 {
+                    Rounded::clipped(element, mask, scale)
+                } else {
+                    Rounded::plain(element)
+                }
+            };
             if cfg.dim_enable {
                 let tint = if active {
                     cfg.dim_focused_color
@@ -146,11 +170,11 @@ impl Desktop {
                     cfg.dim_unfocused_color
                 };
                 if tint.a > 0. {
-                    elements.push(solid(
+                    elements.push(clip(solid(
                         &mut solids[4],
                         Rectangle::from_size(geometry.size),
                         tint,
-                    ));
+                    )));
                 }
             }
             let surfaces: Vec<WaylandSurfaceRenderElement<R>> = window.render_elements(
@@ -159,7 +183,31 @@ impl Desktop {
                 scale.into(),
                 alpha,
             );
-            elements.extend(surfaces.into_iter().map(SceneElement::Surface));
+            // Popup trees have their own geometry and must extend past the parent.
+            let mut tree = Vec::new();
+            if radius > 0
+                && let Some(root) =
+                    KeyboardFocus::from_window(window).and_then(|focus| focus.surface())
+            {
+                with_surface_tree_downward(
+                    &root,
+                    (),
+                    |_, _, _| TraversalAction::DoChildren(()),
+                    |surface, _, _| {
+                        tree.push(Id::from_wayland_resource(surface));
+                    },
+                    |_, _, _| true,
+                );
+            }
+            for surface in surfaces {
+                let is_client = tree.contains(surface.id());
+                let element = SpaceRenderElements::Surface(surface);
+                elements.push(if is_client {
+                    clip(element)
+                } else {
+                    Rounded::plain(element)
+                });
+            }
             if !hide_border
                 && !entry.no_border
                 && !entry.allow_csd
@@ -177,11 +225,22 @@ impl Desktop {
                 } else {
                     cfg.border_color
                 };
-                for (rect, buf) in edges(geometry.size, cfg.border_px)
-                    .into_iter()
-                    .zip(solids.iter_mut())
-                {
-                    elements.push(solid(buf, rect, color));
+                if radius > 0 {
+                    let outer = expand_rect(Rectangle::from_size(geometry.size), cfg.border_px);
+                    let border = solid(&mut solids[0], outer, color);
+                    let mask = Mask::new(
+                        border.geometry(scale.into()),
+                        ((radius + cfg.border_px) as f64 * scale).round() as i32,
+                        (cfg.border_px as f64 * scale).round().max(1.0) as i32,
+                    );
+                    elements.push(Rounded::clipped(border, mask, scale));
+                } else {
+                    for (rect, buf) in edges(geometry.size, cfg.border_px)
+                        .into_iter()
+                        .zip(solids.iter_mut())
+                    {
+                        elements.push(Rounded::plain(solid(buf, rect, color)));
+                    }
                 }
             }
             if cfg.shadows
@@ -200,7 +259,7 @@ impl Desktop {
                 .into_iter()
                 .zip(&mut solids[5..])
                 {
-                    elements.push(solid(buf, rect, color));
+                    elements.push(Rounded::plain(solid(buf, rect, color)));
                 }
             }
         }

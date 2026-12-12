@@ -1,10 +1,15 @@
 # Continuation
 
+Run the workspace verify-native-update.sh on the host. It tests the local main revision without installing it. Keep the live session intact. Check both Xvfb runs and build results before proposing a boot change.
+13 December · Keep the live session running. Confirm Super+Space and Kitty Ctrl+Shift+V. Rebuild the host service PATH fix for next boot. Test the local bridge using rust/smoke-test.sh with xterm, xclip and wl-clipboard in isolated Xvfb before updating the host pin. Recheck both selection directions, focus transitions and clipboard history. Keep Niri available. No delegation requested.
+
+## Historical checks
+
 Read AGENTS.md and PROJECT-STATE.md. Compare local HEAD and GitHub branch trees before integrating. Use main only. Both local checkouts were synchronized with GitHub. Use a clean detached checkout of the current remote for independent testing. Preserve the existing reference, candidate and previous logs.
 
 The previous desktop conversation ended at 6f8e26c. Its Antigravity report has already been reconciled in PROJECT-STATE.md. See the desktop recovery entry in ENGINEERING-LOG.md for the historical DRM failure. Use these records first, since desktop cache entries can expire.
 
-## Next Antigravity assignment · ready for delivery
+## Earlier host test list
 
 1. Record SHA and tree, then follow host-verification.md. Run locked tests with and without default features (124 expected each), strict Clippy, login helper and flake checks. Build the package and both options outputs. Save logs outside Git under logs/verify-<sha>.
 2. From the detached checkout run the updated workspace acceptance-tests/run-isolated-regression.sh under nix develop with MANGO_PKG set to the new package. Check the private bus, Xtst loading and wheel sequence 1→2→2→1 with client axis delivery. Repeat both packaged Xvfb orientations.

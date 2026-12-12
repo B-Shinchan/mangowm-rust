@@ -84,6 +84,7 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
     assert_eq!(
         conf.layout,
         crate::config::LayoutConfig {
+            border_radius: 6,
             focus_color: crate::common::types::ColorRgba::from_u32_rgba(0xc9b890ff),
             root_color: crate::common::types::ColorRgba::from_u32_rgba(0x201b14ff),
             scroller_default_proportion: 0.8,

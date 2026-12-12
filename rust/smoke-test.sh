@@ -119,6 +119,38 @@ assert any(client["is_xwayland"] and client["is_floating"]
            and client["foreign_toplevel_id"]
            and client["title"] == "Mango X11 smoke test" for client in clients), clients
 '
+        # Keep xterm focused. Use only the nested sockets, never a host clipboard.
+        if command -v wl-copy >/dev/null && command -v wl-paste >/dev/null && command -v xclip >/dev/null; then
+            (
+                unset WAYLAND_SOCKET
+                export DISPLAY="$x11_display"
+                export WAYLAND_DISPLAY="$runtime_dir/$socket_name"
+                wait_clipboard() {
+                    local expected="$1"
+                    shift
+                    for _ in {1..30}; do
+                        if [[ "$(timeout 1 "$@" 2>/dev/null)" == "$expected" ]]; then
+                            return 0
+                        fi
+                        sleep 0.05
+                    done
+                    echo "Missing clipboard transfer: $expected" >&2
+                    return 1
+                }
+                for selection in clipboard primary; do
+                    flags=()
+                    if [[ $selection == primary ]]; then flags+=(--primary); fi
+                    printf '%s' "wayland-$selection" | timeout 10 wl-copy --foreground "${flags[@]}" --type 'text/plain;charset=utf-8' &
+                    writer=$!
+                    wait_clipboard "wayland-$selection" xclip -selection "$selection" -out -target UTF8_STRING
+                    printf '%s' "x11-$selection" | timeout 10 xclip -quiet -selection "$selection" -in -target UTF8_STRING &
+                    owner=$!
+                    wait_clipboard "x11-$selection" wl-paste "${flags[@]}" --no-newline --type 'text/plain;charset=utf-8'
+                    kill "$owner" "$writer" 2>/dev/null || true
+                    wait "$owner" "$writer" 2>/dev/null || true
+                done
+            )
+        fi
         kill "$xterm_pid"
         wait "$xterm_pid" || true
         for _ in {1..40}; do
@@ -312,6 +344,11 @@ try:
     assert call("dispatch", "focusdir,right") == {"success": True}
     assert call("get", "focusing-client")["x"] > base_master["x"]
     assert call("dispatch", "focusdir,left") == {"success": True}
+    assert call("get", "focusing-client")["id"] == base_master["id"]
+
+    assert call("dispatch", "focus_window_or_workspace,right") == {"success": True}
+    assert call("get", "focusing-client")["x"] > base_master["x"]
+    assert call("dispatch", "focus_window_or_workspace,left") == {"success": True}
     assert call("get", "focusing-client")["id"] == base_master["id"]
 
     layouts = {

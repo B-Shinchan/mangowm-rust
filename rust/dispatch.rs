@@ -52,6 +52,7 @@ pub(crate) enum DispatchAction {
     RestoreMinimized,
     ToggleScratchpad,
     FocusDirection(Direction),
+    FocusWindowOrWorkspace(Direction),
     FocusMonitor(MonitorTarget),
     SendToMonitor(MonitorTarget, bool),
     MasterFactor(f32),
@@ -82,7 +83,6 @@ pub(crate) enum DispatchAction {
 const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "overcircle",
     "groupfocus",
-    "focus_window_or_workspace",
     "groupjoin",
     "groupleave",
     "toggleglobal",
@@ -426,6 +426,9 @@ impl DispatchAction {
                 Self::RestoreMinimized
             }
             ["toggle_scratchpad"] => Self::ToggleScratchpad,
+            ["focus_window_or_workspace", direction] => Self::FocusWindowOrWorkspace(
+                cardinal_direction(direction).ok_or("invalid focus direction")?,
+            ),
             ["focusdir", direction] => Self::FocusDirection(
                 cardinal_direction(direction).ok_or("invalid focus direction")?,
             ),

@@ -103,6 +103,7 @@ mod enabled {
                 } => match X11Wm::start_wm(wm_handle.clone(), x11_socket, client.clone()) {
                     Ok(wm) => {
                         tracing::info!(display_number, "XWayland started");
+                        desktop.x11_loop = Some(wm_handle.clone());
                         desktop.xwm = Some(wm);
                     }
                     Err(error) => tracing::warn!(%error, "could not start the X11 window manager"),
@@ -139,7 +140,83 @@ mod enabled {
 
     delegate_xwayland_shell!(Desktop);
 
+    use smithay::wayland::selection::{SelectionTarget, data_device, primary_selection};
+
     impl XwmHandler for Desktop {
+        fn allow_selection_access(&mut self, id: XwmId, _: SelectionTarget) -> bool {
+            use crate::keyboard_focus::KeyboardFocus;
+            !self.session_lock.active()
+                && matches!(
+                self.seat.get_keyboard().and_then(|kbd| kbd.current_focus()),
+                Some(KeyboardFocus::X11(surface)) if surface.xwm_id() == Some(id))
+        }
+
+        fn send_selection(
+            &mut self,
+            id: XwmId,
+            target: SelectionTarget,
+            mime: String,
+            fd: std::os::fd::OwnedFd,
+        ) {
+            if !self.allow_selection_access(id, target) {
+                return;
+            }
+            let result = match target {
+                SelectionTarget::Clipboard => {
+                    data_device::request_data_device_client_selection(&self.seat, mime, fd)
+                        .map_err(|e| format!("{e:?}"))
+                }
+                SelectionTarget::Primary => {
+                    primary_selection::request_primary_client_selection(&self.seat, mime, fd)
+                        .map_err(|e| format!("{e:?}"))
+                }
+            };
+            if let Err(error) = result {
+                tracing::warn!(?error, ?target, "Wayland selection transfer failed");
+            }
+        }
+
+        fn new_selection(&mut self, id: XwmId, target: SelectionTarget, types: Vec<String>) {
+            if !self.allow_selection_access(id, target) {
+                return;
+            }
+            match target {
+                SelectionTarget::Clipboard => {
+                    data_device::set_data_device_selection(&self.display, &self.seat, types, id)
+                }
+                SelectionTarget::Primary => {
+                    primary_selection::set_primary_selection(&self.display, &self.seat, types, id)
+                }
+            }
+        }
+
+        fn cleared_selection(&mut self, id: XwmId, target: SelectionTarget) {
+            // A delayed X11 clear must never discard a newer Wayland selection.
+            let owner = match target {
+                SelectionTarget::Clipboard => {
+                    data_device::current_data_device_selection_userdata(&self.seat)
+                        .as_deref()
+                        .copied()
+                }
+                SelectionTarget::Primary => {
+                    primary_selection::current_primary_selection_userdata(&self.seat)
+                        .as_deref()
+                        .copied()
+                }
+            };
+            if owner != Some(id) {
+                return;
+            }
+            match target {
+                SelectionTarget::Clipboard => {
+                    data_device::clear_data_device_selection(&self.display, &self.seat)
+                }
+                SelectionTarget::Primary => {
+                    primary_selection::clear_primary_selection(&self.display, &self.seat)
+                }
+            }
+        }
+
         fn xwm_state(&mut self, id: XwmId) -> &mut X11Wm {
             let wm = self.xwm.as_mut().expect("active X11 window manager");
             debug_assert_eq!(wm.id(), id);

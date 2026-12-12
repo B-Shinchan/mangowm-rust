@@ -273,6 +273,7 @@ fn draw(
                 .render_elements(renderer, output, origin, front)
                 .into_iter()
                 .map(SpaceRenderElements::Surface)
+                .map(crate::desktop::scene::rounded::Rounded::plain)
                 .collect()
         };
         let clear_color = if desktop.session_lock.active() {
@@ -290,7 +291,11 @@ fn draw(
                         1.0,
                         Kind::Unspecified,
                     );
-                elements.extend(tree.into_iter().map(SpaceRenderElements::Surface));
+                elements.extend(
+                    tree.into_iter()
+                        .map(SpaceRenderElements::Surface)
+                        .map(crate::desktop::scene::rounded::Rounded::plain),
+                );
             }
             [0., 0., 0., 1.]
         } else if let Some(window) = fullscreen {
@@ -298,7 +303,8 @@ fn draw(
                 desktop
                     .fullscreen_elements(renderer, output, window, origin)
                     .into_iter()
-                    .map(SpaceRenderElements::Surface),
+                    .map(SpaceRenderElements::Surface)
+                    .map(crate::desktop::scene::rounded::Rounded::plain),
             );
             [0.0, 0.0, 0.0, 1.0]
         } else {
@@ -308,7 +314,8 @@ fn draw(
                     .layers
                     .render_elements(renderer, output, origin, LayerPass::Below)
                     .into_iter()
-                    .map(SpaceRenderElements::Surface),
+                    .map(SpaceRenderElements::Surface)
+                    .map(crate::desktop::scene::rounded::Rounded::plain),
             );
             desktop.config.layout.root_color.to_premultiplied()
         };

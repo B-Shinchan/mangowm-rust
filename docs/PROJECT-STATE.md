@@ -1,4 +1,7 @@
-# Project state · 12 December 2026
+# Project state · 13 December 2026
+
+User confirmed DMS wallpaper, launcher and workspace changes. Click-focus controls loaded live. The Rust update requires a new build before assessing visible rounding, layout behavior or performance.
+Generation 219 runs 336e71c on native Mango. The user launched Kitty and another application. Live IPC reported HDMI-A-2 at 1920×1080 and three visible tiled clients. DMS started after a runtime PATH repair. The corresponding /etc/nixos edit still needs a rebuild. The new XWayland selection bridge is local and unverified on hardware. Earlier pre-login reports below are historical.
 
 **Pre-release.** Work only on `main` in B-Shinchan/mangowm-rust. The five other GitHub branches were merged and retired. Read the exact isolated host candidate pin from the workspace candidate flake.lock. See [handoff](HANDOFF.md) and [engineering log](ENGINEERING-LOG.md).
 

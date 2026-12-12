@@ -141,6 +141,9 @@ impl Desktop {
             DispatchAction::Minimize => self.minimize_focused(),
             DispatchAction::RestoreMinimized => self.restore_minimized(),
             DispatchAction::ToggleScratchpad => self.toggle_scratchpad(),
+            DispatchAction::FocusWindowOrWorkspace(direction) => {
+                self.focus_window_or_workspace(direction)
+            }
             DispatchAction::FocusDirection(direction) => self.focus_direction(direction),
             DispatchAction::FocusMonitor(target) => self.focus_monitor(&target),
             DispatchAction::SendToMonitor(target, keep_tags) => {

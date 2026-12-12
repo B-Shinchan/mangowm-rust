@@ -41,6 +41,8 @@
                 weston
                 xauth
                 xterm
+                xclip
+                wl-clipboard
                 xvfb-run
                 xwayland
               ]);

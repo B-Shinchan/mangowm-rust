@@ -468,7 +468,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("blur", DEFER_RENDER, GlobalValueKind::BoolInt),
     opt!("blur_layer", DEFER_RENDER, GlobalValueKind::BoolInt),
     opt!("blur_optimized", DEFER_RENDER, GlobalValueKind::BoolInt),
-    opt!("border_radius", DEFER_RENDER),
+    opt!("border_radius", OptionHandling::Applied),
     opt!("blur_params_num_passes", DEFER_RENDER),
     opt!("blur_params_radius", DEFER_RENDER),
     opt!("blur_params_noise", DEFER_RENDER),
@@ -1205,6 +1205,11 @@ fn apply_layout_option(
                 parse_ranged_i32(key, trimmed, -4096, 4096, file, line, raw_line, errors)
             {
                 layout.shadows_position_y = v;
+            }
+        }
+        "border_radius" => {
+            if let Some(v) = parse_ranged_i32(key, trimmed, 0, 100, file, line, raw_line, errors) {
+                layout.border_radius = v;
             }
         }
         "border_px" => {

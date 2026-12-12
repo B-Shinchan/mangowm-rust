@@ -1740,3 +1740,57 @@ fn unplug_and_reconnect_keep_pointer_on_a_mapped_output() {
     desktop.apply_tag_rules_for_output(&right);
     assert_eq!(pointer.current_location(), Point::from((0., 320.)));
 }
+
+#[test]
+fn focus_window_or_workspace_falls_back_on_empty_output() {
+    use crate::dispatch::DispatchAction;
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    let out = synthetic_output("HDMI-A-1", 0);
+    desktop.space.map_output(&out, (0, 0));
+    desktop.apply_tag_rules_for_output(&out);
+    for (dir, target) in [("right", 1), ("down", 2), ("left", 1), ("up", 0)] {
+        let (action, client) =
+            DispatchAction::parse_ipc_dispatch(&format!("focus_window_or_workspace,{dir}"))
+                .unwrap();
+        assert_eq!(
+            action,
+            DispatchAction::parse_bind_parts("focus_window_or_workspace", Some(dir)).unwrap()
+        );
+        desktop.execute_dispatch(action, client).unwrap();
+        assert_eq!(desktop.view_for("HDMI-A-1"), TagSet::single(target));
+    }
+    assert!(DispatchAction::parse_ipc_dispatch("focus_window_or_workspace,invalid").is_err());
+}
+
+#[test]
+fn layout_cycle_visits_all_fourteen_on_current_tag_and_output_only() {
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    for (name, x) in [("DP-1", 0), ("DP-2", 1920)] {
+        let out = synthetic_output(name, x);
+        desktop.space.map_output(&out, (x, 0));
+        desktop.apply_tag_rules_for_output(&out);
+    }
+    desktop.output_states.set_active("DP-1".to_string());
+    desktop.set_layout(Layout::Tile);
+    for expected in Layout::SUPPORTED.into_iter().cycle().skip(1).take(14) {
+        desktop.switch_layout();
+        assert_eq!(desktop.layout_for("DP-1", 0), expected);
+        assert_eq!(desktop.layout_for("DP-1", 1), Layout::Tile);
+        assert_eq!(desktop.layout_for("DP-2", 0), Layout::Tile);
+    }
+}
+
+#[test]
+fn live_style_and_click_focus_are_runtime_options() {
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    assert!(!desktop.motion_preserves_window_state());
+    desktop.set_option("sloppy_focus", "0").unwrap();
+    assert!(desktop.motion_preserves_window_state());
+    desktop.set_option("border_radius", "14").unwrap();
+    assert_eq!(desktop.config.layout.border_radius, 14);
+    desktop.set_option("border_radius", "0").unwrap();
+    assert_eq!(desktop.config.layout.border_radius, 0);
+}

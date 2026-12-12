@@ -167,6 +167,8 @@ pub(crate) struct Desktop {
     #[cfg(feature = "xwayland")]
     pub(crate) xwayland_shell: smithay::wayland::xwayland_shell::XWaylandShellState,
     #[cfg(feature = "xwayland")]
+    pub(crate) x11_loop: Option<calloop::LoopHandle<'static, Desktop>>,
+    #[cfg(feature = "xwayland")]
     pub(crate) xwm: Option<smithay::xwayland::X11Wm>,
     #[cfg(feature = "xwayland")]
     pub(crate) x11_dirty: bool,
@@ -247,6 +249,8 @@ impl Desktop {
             xwayland_shell: smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(
                 &display,
             ),
+            #[cfg(feature = "xwayland")]
+            x11_loop: None,
             #[cfg(feature = "xwayland")]
             xwm: None,
             #[cfg(feature = "xwayland")]
@@ -1077,12 +1081,27 @@ impl Desktop {
         self.relayout();
     }
 
+    pub(crate) fn motion_preserves_window_state(&self) -> bool {
+        !self.config.layout.sloppy_focus
+            && self.drag.is_none()
+            && !self.session_lock.active()
+            && self.shortcut_repeat.is_none()
+            && self
+                .seat
+                .get_pointer()
+                .is_some_and(|pointer| !pointer.is_grabbed())
+    }
+
     pub(crate) fn update_window_drag(&mut self, point: Point<f64, Logical>) {
         let Some(drag) = self.drag else {
             return;
         };
         if let Some(entry) = self.windows.iter_mut().find(|entry| entry.id == drag.id) {
-            entry.float_geometry = Some(drag.at(point, entry.window.toplevel()));
+            let next = drag.at(point, entry.window.toplevel());
+            if entry.float_geometry == Some(next) {
+                return;
+            }
+            entry.float_geometry = Some(next);
             self.relayout();
         }
     }
@@ -1409,6 +1428,63 @@ impl Desktop {
         }
     }
 
+    fn directional_neighbor(
+        &self,
+        index: usize,
+        name: &str,
+        direction: Direction,
+        allow_cross_mon: bool,
+    ) -> Option<Window> {
+        let selected_id = self.windows[index].id;
+        let selected_geom = self.windows[index].geometry;
+        let require_overlap = self.config.layout.focus_direction_only_zone_overlap;
+        self.windows
+            .iter()
+            .filter(|entry| {
+                if entry.id == selected_id || !entry.mapped || entry.minimized() {
+                    return false;
+                }
+                let Some(out) = entry.output_name.as_deref() else {
+                    return false;
+                };
+                if !allow_cross_mon && out != name {
+                    return false;
+                }
+                self.view_for(out).intersects(entry.tags)
+            })
+            .filter_map(|entry| {
+                let rank = direction_rank(selected_geom, entry.geometry, direction)?;
+                if require_overlap && rank.0 {
+                    return None;
+                }
+                Some((rank, entry.window.clone()))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, window)| window)
+    }
+
+    pub(crate) fn focus_window_or_workspace(&mut self, direction: Direction) {
+        let Some(name) = self.active_output_name() else {
+            return;
+        };
+        if let Some(index) = self.focused_window_index()
+            && let Some(window) = self.directional_neighbor(index, &name, direction, false)
+        {
+            self.focus(Some(window));
+            return;
+        }
+        let step = match direction {
+            Direction::Left | Direction::Up => crate::tags::TagDirection::Previous,
+            Direction::Right | Direction::Down => crate::tags::TagDirection::Next,
+            _ => return,
+        };
+        let before = self.view_for(&name);
+        self.view_adjacent_tags(step, true);
+        if self.view_for(&name) == before {
+            self.view_adjacent_tags(step, false);
+        }
+    }
+
     pub(crate) fn focus_direction(&mut self, direction: Direction) {
         let Some(name) = self.active_output_name() else {
             return;
@@ -1416,8 +1492,6 @@ impl Desktop {
         let Some(index) = self.focused_window_index() else {
             return;
         };
-        let selected_id = self.windows[index].id;
-        let selected_geom = self.windows[index].geometry;
         let selected_floating = self.windows[index].floating;
         let selected_presentation = self.windows[index].presentation;
         let layout = self.layout_for(&name, self.view_for(&name).first());
@@ -1434,32 +1508,8 @@ impl Desktop {
         {
             return;
         }
-        let require_overlap = self.config.layout.focus_direction_only_zone_overlap;
         let allow_cross_mon = self.config.layout.focus_cross_monitor;
-        let next = self
-            .windows
-            .iter()
-            .filter(|entry| {
-                if entry.id == selected_id || !entry.mapped || entry.minimized() {
-                    return false;
-                }
-                let Some(out) = entry.output_name.as_deref() else {
-                    return false;
-                };
-                if !allow_cross_mon && out != name.as_str() {
-                    return false;
-                }
-                self.view_for(out).intersects(entry.tags)
-            })
-            .filter_map(|entry| {
-                let rank = direction_rank(selected_geom, entry.geometry, direction)?;
-                if require_overlap && rank.0 {
-                    return None;
-                }
-                Some((rank, entry.window.clone()))
-            })
-            .min_by_key(|(rank, _)| *rank)
-            .map(|(_, window)| window);
+        let next = self.directional_neighbor(index, &name, direction, allow_cross_mon);
         if let Some(window) = next {
             self.focus(Some(window));
         } else if self.config.layout.focus_cross_tag {

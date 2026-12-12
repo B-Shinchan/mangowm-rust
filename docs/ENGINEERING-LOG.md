@@ -39,3 +39,15 @@ The workspace launcher now checks for an active text VT, resolves the host packa
 The previous startup assigned libinput before confirming seat activation and ignored the outcome of a single 150 ms dispatch. The native loop now waits up to five seconds for libseat before enumerating input and opening DRM devices. It propagates dispatch errors, honors termination and gives a separate timeout diagnostic. The deadline is an engineering choice awaiting real login measurements. This does not override permissions or establish the cause of the historical DRM denial.
 
 Delayed activation, interruption, timeout and error tests passed in both feature sets. Each restricted run passed 120 of 124 tests with the same four EPERM failures. Build, formatting, strict Clippy and login mocks passed. The candidate Home Manager extraConfig evaluated separately and passed the compositor config check. Test the pinned package from a spare VT before using the secondary greeter option.
+
+## 13 December 2026 · Native login and clipboard
+
+Generation 219 booted. The service PATH excluded qs, so DMS repeatedly exited. The runtime drop-in restored DMS at 00:42:47 IST and host configuration now includes system and user binaries. Monitor and geometry evidence is in the workspace desktop-repair log. DMS still reported empty output management and missing background effects.
+
+Added focused X11 selection requests and Wayland forwarding for clipboard and primary on main. Strict Clippy and feature-off check passed. Default suite passed 120 tests with four socket EPERM failures, including the clipboard test. New two-way Xvfb checks await a socket-capable host. Installed 336e71c lacks these changes.
+
+### 13 December · Native controls and rendering
+
+User confirmed wallpaper, launcher and workspace switching. The controls log captured one X11 and two Wayland windows. Home Manager source now sets sloppy_focus=0 and binds layout switching. The loaded runtime overlay is temporary. DMS requested border_radius=14. Implemented shared physical-pixel clipping of content, dim and border, preserving separate popup trees. Added focus_window_or_workspace and skipped monitor/taskbar snapshots for ungrabbed pointer-only batches in click-focus mode.
+
+Default tests passed 126 of 130. The four failures hit EPERM opening sockets. Strict Clippy, offline build and feature-off check passed. Layout selection and clipping math have unit coverage. Cross-protocol clipboard, visible corners, motion latency and live geometry need testing of the new binary.

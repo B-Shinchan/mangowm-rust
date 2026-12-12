@@ -1054,8 +1054,11 @@ impl NativeState {
 
         if let Some(bounds) = desktop.space.output_geometry(output) {
             let origin = bounds.loc;
-            let wrap_layer =
-                |element| NativeRenderElements::Space(SpaceRenderElements::Surface(element));
+            let wrap_layer = |element| {
+                NativeRenderElements::Space(crate::desktop::scene::rounded::Rounded::plain(
+                    SpaceRenderElements::Surface(element),
+                ))
+            };
             if desktop.session_lock.active() {
                 if let Some(surface) = desktop.session_lock.surface(output) {
                     let tree: Vec<WaylandSurfaceRenderElement<NativeRenderer<'a>>> =
@@ -1119,9 +1122,6 @@ impl NativeState {
         if self.paused {
             return Ok(());
         }
-        self.desktop.space.refresh();
-        self.desktop.popups.cleanup();
-
         let (render_node, output) = {
             let Some(backend) = self.backends.get_mut(&node) else {
                 return Ok(());
@@ -1142,6 +1142,10 @@ impl NativeState {
             (backend.render_node, surface.output.clone())
         };
 
+        // A pending page flip already queued the redraw. Only traverse the
+        // scene when a frame can actually be submitted.
+        self.desktop.space.refresh();
+        self.desktop.popups.cleanup();
         let mut gpu = self.gpu_manager.borrow_mut();
         let mut renderer = if self.primary_node == render_node {
             gpu.single_renderer(&render_node)?
@@ -1464,6 +1468,19 @@ pub(crate) fn run_with_readiness(
                 &handle,
             );
         }
+        // Pointer positions are delivered directly, never via a watch query.
+        // Keep every libinput sample and the cursor repaint, but skip rebuilding
+        // DMS client and monitor snapshots for plain motion in click-focus mode.
+        let mut cursor_only = !redraw_all
+            && !state.paused
+            && !state.input_events.is_empty()
+            && state.input_events.iter().all(|event| {
+                matches!(
+                    event,
+                    InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. }
+                )
+            })
+            && state.desktop.motion_preserves_window_state();
         let (input_redraw, pending_vts) = process_native_input_and_repeats(
             &mut state.desktop,
             state.paused,
@@ -1479,6 +1496,7 @@ pub(crate) fn run_with_readiness(
 
         let mut ipc_events = std::mem::take(&mut state.ipc_events);
         if ipc.process(&mut ipc_events, &mut state.desktop, &handle) {
+            cursor_only = false;
             redraw_all = true;
         }
         if !state.paused && applied_pointer != state.desktop.config.pointer {
@@ -1487,7 +1505,9 @@ pub(crate) fn run_with_readiness(
                 super::devices::configure(device, applied_pointer);
             }
         }
-        ipc.publish(&state.desktop, &handle);
+        if !cursor_only {
+            ipc.publish(&state.desktop, &handle);
+        }
 
         let drm_events = std::mem::take(&mut state.drm_events);
         for (node, event) in drm_events {
@@ -1509,7 +1529,9 @@ pub(crate) fn run_with_readiness(
         }
 
         if redraw_all {
-            state.desktop.sync_taskbars();
+            if !cursor_only {
+                state.desktop.sync_taskbars();
+            }
             state.render_all(&handle);
         }
     }

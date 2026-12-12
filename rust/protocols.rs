@@ -302,7 +302,42 @@ impl DmabufHandler for Desktop {
 }
 
 impl SelectionHandler for Desktop {
+    #[cfg(not(feature = "xwayland"))]
     type SelectionUserData = ();
+    #[cfg(feature = "xwayland")]
+    type SelectionUserData = smithay::xwayland::xwm::XwmId;
+
+    #[cfg(feature = "xwayland")]
+    fn new_selection(
+        &mut self,
+        target: smithay::wayland::selection::SelectionTarget,
+        source: Option<smithay::wayland::selection::SelectionSource>,
+        _: Seat<Self>,
+    ) {
+        if let Some(wm) = self.xwm.as_mut()
+            && let Err(error) = wm.new_selection(target, source.map(|s| s.mime_types()))
+        {
+            tracing::warn!(%error, ?target, "could not advertise Wayland selection to X11");
+        }
+    }
+
+    #[cfg(feature = "xwayland")]
+    fn send_selection(
+        &mut self,
+        target: smithay::wayland::selection::SelectionTarget,
+        mime: String,
+        fd: std::os::fd::OwnedFd,
+        _: Seat<Self>,
+        owner: &Self::SelectionUserData,
+    ) {
+        if !self.session_lock.active()
+            && let Some(wm) = self.xwm.as_mut().filter(|wm| wm.id() == *owner)
+            && let Some(handle) = self.x11_loop.clone()
+            && let Err(error) = wm.send_selection(target, mime, fd, handle)
+        {
+            tracing::warn!(%error, ?target, "X11 selection transfer failed");
+        }
+    }
 }
 
 impl DataDeviceHandler for Desktop {

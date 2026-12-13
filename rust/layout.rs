@@ -73,6 +73,17 @@ impl Layout {
         }
     }
 
+    fn is_vertical(self) -> bool {
+        matches!(
+            self,
+            Self::VerticalTile
+                | Self::VerticalGrid
+                | Self::VerticalDeck
+                | Self::VerticalFair
+                | Self::VerticalScroller
+        )
+    }
+
     pub fn arrange(self, size: Size<i32, Logical>, count: usize) -> Vec<Rectangle<i32, Logical>> {
         self.arrange_with_config(size, count, &LayoutConfig::default())
     }
@@ -100,18 +111,7 @@ impl Layout {
             }
             _ => {}
         }
-        let vertical = matches!(
-            self,
-            Self::VerticalTile | Self::VerticalGrid | Self::VerticalDeck | Self::VerticalFair
-        );
-        let eff = compute_effective_area(
-            size,
-            count,
-            config,
-            self == Self::Monocle && config.monocle_no_gap,
-            vertical,
-            self == Self::VerticalTile,
-        );
+        let eff = compute_effective_area(size, count, config, self);
         let arranged_size = eff.arranged_size;
         let area = eff.area;
         let inner_main = eff.inner_main;
@@ -178,7 +178,7 @@ impl Layout {
             }
         };
 
-        if vertical {
+        if self.is_vertical() {
             for rect in &mut tiles {
                 *rect = Rectangle::new(
                     (rect.loc.y, rect.loc.x).into(),
@@ -207,10 +207,9 @@ pub(crate) fn compute_effective_area(
     size: Size<i32, Logical>,
     count: usize,
     config: &LayoutConfig,
-    no_outer_gap: bool,
-    vertical: bool,
-    vertical_tile_trailing_gap: bool,
+    layout: Layout,
 ) -> EffectiveArea {
+    let vertical = layout.is_vertical();
     let arranged_size = if vertical {
         Size::from((size.h, size.w))
     } else {
@@ -228,7 +227,19 @@ pub(crate) fn compute_effective_area(
             config.gap_inner_vertical.max(0),
         )
     };
-    if no_outer_gap {
+    // Upstream grid uses one gap pair for both axes. Fair keeps independent gaps.
+    let (inner_h, inner_v) = match layout {
+        Layout::Grid => {
+            outer_v = outer_h;
+            (inner_h, inner_h)
+        }
+        Layout::VerticalGrid => {
+            outer_h = outer_v;
+            (inner_v, inner_v)
+        }
+        _ => (inner_h, inner_v),
+    };
+    if layout == Layout::Monocle && config.monocle_no_gap {
         outer_h = 0;
         outer_v = 0;
     }
@@ -236,7 +247,7 @@ pub(crate) fn compute_effective_area(
     let (outer_x, outer_y, trailing_y, inner_main, inner_cross) = if vertical {
         let ox = outer_v.min((arranged_size.w - 1) / 2);
         let oy = outer_h.min((arranged_size.h - 1) / 2);
-        let ty = if vertical_tile_trailing_gap {
+        let ty = if layout == Layout::VerticalTile {
             inner_h.min(oy)
         } else {
             oy
@@ -453,7 +464,7 @@ fn deck(
 mod tests {
     use crate::config::LayoutConfig;
 
-    use super::Layout;
+    use super::{Layout, Rectangle};
 
     #[test]
     fn tile_places_one_main_window_and_splits_the_stack() {
@@ -551,6 +562,32 @@ mod tests {
         assert_eq!(
             two[1],
             smithay::utils::Rectangle::new((705, 10).into(), (565, 780).into())
+        );
+    }
+
+    #[test]
+    fn grid_uses_its_orientation_gap_pair_on_both_axes() {
+        let config = LayoutConfig {
+            gap_outer_horizontal: 10,
+            gap_outer_vertical: 20,
+            gap_inner_horizontal: 4,
+            gap_inner_vertical: 8,
+            ..Default::default()
+        };
+        let tiles = |layout: Layout| layout.arrange_with_config((800, 600).into(), 4, &config);
+        let grid = tiles(Layout::Grid);
+        assert_eq!(
+            grid[3],
+            Rectangle::new((402, 302).into(), (388, 288).into())
+        );
+        let vertical = tiles(Layout::VerticalGrid);
+        assert_eq!(
+            vertical[3],
+            Rectangle::new((404, 304).into(), (376, 276).into())
+        );
+        assert_eq!(
+            tiles(Layout::Fair)[3],
+            Rectangle::new((402, 304).into(), (388, 276).into())
         );
     }
 

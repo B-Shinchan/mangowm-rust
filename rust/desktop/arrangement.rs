@@ -157,9 +157,7 @@ impl Desktop {
                     bounds.size,
                     tiled_entries.len(),
                     &layout_config,
-                    false,
-                    false,
-                    false,
+                    layout,
                 );
                 let local_cursor = Point::from((
                     cursor.x - f64::from(bounds.loc.x),

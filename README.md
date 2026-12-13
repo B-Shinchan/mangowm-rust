@@ -61,6 +61,18 @@ Use `-c FILE` to select a configuration explicitly. Otherwise Mango checks the u
 
 Validate changes with `mango -p -c FILE`. Fix reported errors before reloading with **Super+R**. A warning about an unapplied option means it has no runtime effect yet. The [quick start](docs/quick-start.md) includes a minimal profile.
 
+### Layout shortcuts
+
+The example profile uses **Super+N** to cycle layouts on the current tag. A custom profile needs its own `bind=SUPER,n,switch_layout`. Check for another action on that chord first. With only one tiled client, several layouts occupy the same rectangle. Open three tiled windows on one tag to see the differences. Use `mmsg get all-monitors` to check the active symbol and `mmsg get layouts` for the ordered list.
+
+For direct selection in a conf profile, copy [layout-bindings.conf](assets/layout-bindings.conf) alongside your config and add `source=./layout-bindings.conf` once. The Nix package includes the file under `etc/mango`. Omit any duplicate bindings.
+
+| Hold | Keys and layouts |
+| --- | --- |
+| Super+Ctrl | T tile, S scroller, G grid, M monocle, D deck |
+| Super+Ctrl | C center tile, R right tile, W dwindle, F fair |
+| Super+Ctrl+Shift | S vertical scroller, T vertical tile, G vertical grid, D vertical deck, F vertical fair |
+
 ## Utilities
 
 From a terminal launched by Mango, use the following commands. For Cargo builds add the absolute path to the build directory to your PATH or invoke the binaries by path.

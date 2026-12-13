@@ -54,23 +54,10 @@ impl Layout {
     }
 
     pub(crate) fn ipc_fields(self) -> (usize, &'static str, &'static str) {
-        // Indices and names come from Mango 0.19.13's `layouts[]` table.
-        match self {
-            Self::Tile => (0, "T", "tile"),
-            Self::Scroller => (1, "S", "scroller"),
-            Self::Grid => (2, "G", "grid"),
-            Self::Monocle => (3, "M", "monocle"),
-            Self::Deck => (4, "D", "deck"),
-            Self::CenterTile => (5, "CT", "center_tile"),
-            Self::RightTile => (6, "RT", "right_tile"),
-            Self::VerticalScroller => (7, "VS", "vertical_scroller"),
-            Self::VerticalTile => (8, "VT", "vertical_tile"),
-            Self::VerticalGrid => (9, "VG", "vertical_grid"),
-            Self::VerticalDeck => (10, "VD", "vertical_deck"),
-            Self::Dwindle => (11, "DW", "dwindle"),
-            Self::Fair => (12, "F", "fair"),
-            Self::VerticalFair => (13, "VF", "vertical_fair"),
-        }
+        // The public index is the layouts[] position, not C's internal LayoutId.
+        let index = self as usize;
+        let descriptor = &crate::config::preset::LAYOUTS[index];
+        (index, descriptor.symbol, descriptor.name)
     }
 
     fn is_vertical(self) -> bool {
@@ -142,9 +129,7 @@ impl Layout {
                 config.center_master_overspread,
                 config.center_when_single_stack,
             ),
-            Self::Deck | Self::VerticalDeck => {
-                deck(area, count, inner_main, inner_cross, mfact, nmaster)
-            }
+            Self::Deck | Self::VerticalDeck => deck(area, count, inner_main, mfact, nmaster),
             Self::Grid | Self::VerticalGrid => {
                 grid::grid(arranged_size, area, count, inner_main, inner_cross)
             }
@@ -216,7 +201,9 @@ pub(crate) fn compute_effective_area(
         size
     };
 
-    let zero_gaps = config.smart_gaps && count == 1;
+    // Both grid variants keep the configured margin inside the 90% single-client box.
+    let zero_gaps =
+        config.smart_gaps && count == 1 && !matches!(layout, Layout::Grid | Layout::VerticalGrid);
     let (mut outer_h, mut outer_v, inner_h, inner_v) = if zero_gaps {
         (0, 0, 0, 0)
     } else {
@@ -399,13 +386,13 @@ fn center_tile(
         left.size,
     );
 
-    // The first stack window goes on the right for an even total window count.
-    let (first, second) = if count.is_multiple_of(2) {
+    // A lone stack is always on the right, even with an even number of masters.
+    let stack_count = count - master_num;
+    let (first, second) = if stack_count == 1 || count.is_multiple_of(2) {
         (right, left)
     } else {
         (left, right)
     };
-    let stack_count = count - master_num;
     let mut second = stack_rows(second, stack_count / 2, inner_cross);
     for rect in stack_rows(first, stack_count.div_ceil(2), inner_cross) {
         tiles.push(rect);
@@ -426,7 +413,6 @@ fn deck(
     area: Rectangle<i32, Logical>,
     count: usize,
     inner_main: i32,
-    inner_cross: i32,
     mfact: f32,
     nmaster: usize,
 ) -> Vec<Rectangle<i32, Logical>> {
@@ -441,9 +427,10 @@ fn deck(
         );
         return vec![stack; count];
     }
+    // Deck inserts a gap only between the master region and the overlapping stack.
     let master_num = count.min(nmaster);
     if count <= nmaster {
-        return stack_rows(area, master_num, inner_cross).collect();
+        return stack_rows(area, master_num, 0).collect();
     }
 
     let gap = inner_main.min(area.size.w - 2);
@@ -455,7 +442,7 @@ fn deck(
         (area.loc.x + master_width + gap, area.loc.y).into(),
         (area.size.w - master_width - gap, area.size.h).into(),
     );
-    let mut tiles: Vec<_> = stack_rows(master_area, master_num, inner_cross).collect();
+    let mut tiles: Vec<_> = stack_rows(master_area, master_num, 0).collect();
     tiles.extend(std::iter::repeat_n(stack, count - master_num));
     tiles
 }
@@ -503,6 +490,49 @@ mod tests {
             ]
         );
         assert_eq!(geometry(Layout::VerticalTile, 1), [(10, 10, 1265, 780)]);
+    }
+
+    #[test]
+    fn multiple_masters_follow_deck_and_center_rules() {
+        let cfg = LayoutConfig {
+            default_master_count: 2,
+            center_when_single_stack: true,
+            gap_inner_horizontal: 12,
+            gap_inner_vertical: 14,
+            ..LayoutConfig::default()
+        };
+        let size = (1280, 800).into();
+        for n in [2, 3, 4] {
+            let d = Layout::Deck.arrange_with_config(size, n, &cfg);
+            assert_eq!(d[0].loc.y + d[0].size.h, d[1].loc.y);
+            let v = Layout::VerticalDeck.arrange_with_config(size, n, &cfg);
+            assert_eq!(v[0].loc.x + v[0].size.w, v[1].loc.x);
+            if n > 2 {
+                assert_eq!(d[0].loc.x + d[0].size.w + 12, d[2].loc.x);
+                assert_eq!(v[0].loc.y + v[0].size.h + 14, v[2].loc.y);
+            }
+        }
+        let c = Layout::CenterTile.arrange_with_config(size, 3, &cfg);
+        assert_eq!(c[0].loc.x + c[0].size.w + 12, c[2].loc.x);
+    }
+
+    #[test]
+    fn grid_retains_outer_margin_with_smart_gaps() {
+        let cfg = LayoutConfig {
+            gap_outer_horizontal: 20,
+            gap_outer_vertical: 10,
+            smart_gaps: true,
+            ..LayoutConfig::default()
+        };
+        let size = (1280, 800).into();
+        assert_eq!(
+            Layout::Grid.arrange_with_config(size, 1, &cfg)[0].size,
+            (1116, 684).into()
+        );
+        assert_eq!(
+            Layout::VerticalGrid.arrange_with_config(size, 1, &cfg)[0].size,
+            (1134, 702).into()
+        );
     }
 
     #[test]

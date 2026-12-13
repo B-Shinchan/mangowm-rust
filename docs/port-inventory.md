@@ -3,7 +3,8 @@
 Current target is [Mango 0.19.15](https://github.com/mangowm/mango/releases/tag/0.19.15) at `ab8446d94bd64960a7b5f991c01e11e1869bd353`. The table below supplements the original inventory. Older evidence remains tied to the indicated revisions.
 
 | Upstream change | Rust integration | Verification and limits |
-| --- | --- | --- |
+| Layout table and selection in `src/layout/arrange.c` and `src/dispatch/bind.c` | IPC uses the preset table, including K and VK. Optional direct bindings cover all 14 layouts. | Held-modifier regression, nested layout order, symbols and geometry. Physical shortcuts need confirmation. |
+| `horizontal.c` and `vertical.c` | Deck has no inter-master gap, a lone centered stack sits on the right, and single-client grids keep their margin. | Multi-master and smart-gap regressions. Client-specific resize ratios remain a separate parity gap. |
 | `cec5146` stack navigation | `dispatch.rs` and `Desktop::cycle_focus` already accept case-insensitive `stack_next` and `stack_prev`. | Nested smoke exercises one and two master slots. |
 | `20a3d15` empty commands | `split_spawn_words` rejects an empty program after expansion. Rust handles process creation errors without exiting the compositor. | Tests cover blank input, quoted empty programs, empty variables and legitimate empty arguments. Full shell word expansion differs. |
 | `fa5979c` border minimum | `desktop/arrangement.rs` resolves border visibility before sizing the Wayland or X11 client. IPC keeps the outer tiled slot. | Tiny slots retain positive content. Nested tests toggled borders and changed widths with animations disabled. Physical verification pending. |

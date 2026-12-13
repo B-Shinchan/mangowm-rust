@@ -108,6 +108,7 @@ rustPlatform.buildRustPackage {
     install -Dm644 assets/mango-portals.conf $out/share/xdg-desktop-portal/mango-portals.conf
     install -Dm644 assets/mango-session.target $out/lib/systemd/user/mango-session.target
     install -Dm644 assets/config.conf $out/etc/mango/config.conf
+    install -Dm644 assets/layout-bindings.conf $out/etc/mango/layout-bindings.conf
     install -Dm644 assets/config.toml $out/etc/mango/config.toml
     install -Dm644 assets/mango.svg $out/share/icons/hicolor/scalable/apps/mango.svg
 

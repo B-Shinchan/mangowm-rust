@@ -1,5 +1,9 @@
 # Continuation
 
+13 December 2026. Generation 224 is active. Preserve the current session and Niri. Super+N now cycles layouts in the local profile, Super+Alt+N opens notifications and Super+backslash remains available. Local Home Manager sources contain the changes. The current process loaded a temporary copy under XDG_RUNTIME_DIR. Confirm the generated profile on the next boot. Rebuild with the updated revision because the old host pin predates these fixes.
+
+Earlier checkpoints follow.
+
 Latest source checkpoint is e8c2327. The earlier NixOS candidate built for 1d53350 predates the shader. Use the verified main revision as the flake input for a new build. No system switch was performed. Test the native GPU with a background-layer wallpaper, a translucent terminal and blur enabled before reporting hardware success. Live backdrop and layer blur, configurable passes and non-wallpaper shell backgrounds still need work.
 
 Latest checkpoint, 13 December 2026. Preserve the active Mango session on generation 223 and the Niri fallback. The host flake still selects 336e71c. Rebuilding that pin cannot deploy 869d665. Verify the candidate package before an attended switch. Test physical multi-output frame callbacks, motion under rapid layout changes, input while resizing and clean VT release. Remaining priorities include real background blur, full tag and open/close transitions, layout-specific resize weights and pending dispatcher actions. See the latest engineering entry for evidence. Earlier notes are historical.

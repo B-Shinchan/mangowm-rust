@@ -1820,14 +1820,8 @@ fn held_super_routes_layout_shortcuts_to_the_current_tag() {
     let path = dir.path().join("navigation.conf");
     fs::write(
         &path,
-        "bind=SUPER,1,view,1
-bind=SUPER,2,view,2
-bind=SUPER,backslash,switch_layout
-bind=SUPER+CTRL,g,setlayout,grid
-bind=SUPER+CTRL,m,setlayout,monocle
-bind=SUPER+CTRL,t,setlayout,tile
-bind=SUPER+CTRL,s,setlayout,scroller
-",
+        concat!("bind=SUPER,1,view,1\nbind=SUPER,2,view,2\nbind=SUPER,backslash,switch_layout\nbind=SUPER,n,switch_layout\n",
+            include_str!("../../assets/layout-bindings.conf")),
     )
     .unwrap();
     let cfg = crate::config::MangoConfig::load_for_check(Some(&path)).unwrap();
@@ -1848,18 +1842,44 @@ bind=SUPER+CTRL,s,setlayout,scroller
     assert_eq!(desktop.view_for(name), TagSet::single(1));
     desktop.key(ctrl, KeyState::Pressed, time);
     time += 10;
-    for (code, layout) in [
-        (42, Layout::Grid),
-        (58, Layout::Monocle),
-        (39, Layout::Scroller),
-        (28, Layout::Tile),
+    let shift = Keycode::new(50);
+    for (code, shifted, layout) in [
+        (39, false, Layout::Scroller),
+        (42, false, Layout::Grid),
+        (58, false, Layout::Monocle),
+        (40, false, Layout::Deck),
+        (54, false, Layout::CenterTile),
+        (27, false, Layout::RightTile),
+        (39, true, Layout::VerticalScroller),
+        (28, true, Layout::VerticalTile),
+        (42, true, Layout::VerticalGrid),
+        (40, true, Layout::VerticalDeck),
+        (25, false, Layout::Dwindle),
+        (41, false, Layout::Fair),
+        (41, true, Layout::VerticalFair),
+        (28, false, Layout::Tile),
     ] {
+        if shifted {
+            desktop.key(shift, KeyState::Pressed, time);
+            time += 10;
+        }
         tap_key(&mut desktop, Keycode::new(code), &mut time);
         assert_eq!(desktop.layout_for(name, 1), layout);
         assert_eq!(desktop.layout_for(name, 0), Layout::Tile);
+        if shifted {
+            desktop.key(shift, KeyState::Released, time);
+            time += 10;
+        }
     }
     desktop.key(ctrl, KeyState::Released, time);
     time += 10;
+    for (index, layout) in Layout::SUPPORTED.into_iter().enumerate().skip(1) {
+        assert_eq!(layout.ipc_fields().0, index);
+        tap_key(&mut desktop, Keycode::new(57), &mut time);
+        assert_eq!(desktop.layout_for(name, 1), layout);
+    }
+    tap_key(&mut desktop, Keycode::new(57), &mut time);
+    assert_eq!(desktop.layout_for(name, 1), Layout::Tile);
     for layout in Layout::SUPPORTED.into_iter().skip(1) {
         tap_key(&mut desktop, Keycode::new(51), &mut time);
         assert_eq!(desktop.layout_for(name, 1), layout);

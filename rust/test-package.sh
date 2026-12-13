@@ -29,6 +29,10 @@ for tool in mmsg mangonag; do
         exit 1
     fi
 done
+bindings="$package/etc/mango/layout-bindings.conf"
+test "$(grep -c ',setlayout,' "$bindings")" -eq 14
+env -i HOME="$sandbox" XDG_CONFIG_HOME="$sandbox/config" PATH="$package/bin:$PATH" \
+    "$package/bin/mango" -p -c "$bindings"
 for format in conf toml; do
     file="$package/etc/mango/config.$format"
     test -s "$file"

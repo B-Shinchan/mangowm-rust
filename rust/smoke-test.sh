@@ -414,22 +414,24 @@ try:
             assert pointer[axis] == moved[axis] + moved[size] / 2, (pointer, moved)
     assert [c["id"] for c in call("get", "all-clients")["clients"]] == initial_order
 
-    layouts = {
-        "scroller": 1, "grid": 2, "deck": 4, "center_tile": 5, "right_tile": 6,
-        "vertical_scroller": 7, "vertical_tile": 8, "vertical_grid": 9,
-        "vertical_deck": 10, "dwindle": 11, "fair": 12, "vertical_fair": 13,
-    }
-    listed = {layout["name"] for layout in call("get", "layouts")["layouts"]}
-    assert layouts.keys() <= listed
-    for name, index in layouts.items():
+    names = "tile scroller grid monocle deck center_tile right_tile vertical_scroller vertical_tile vertical_grid vertical_deck dwindle fair vertical_fair".split()
+    symbols = "T S G M K CT RT VS VT VG VK DW F VF".split()
+    listed = call("get", "layouts")["layouts"]
+    assert [(item["name"], item["symbol"]) for item in listed] == list(zip(names, symbols)), listed
+    for index, name in enumerate(names):
         assert call("dispatch", f"setlayout,{name}") == {"success": True}
-        assert call("get", "monitor", monitor)["layout_index"] == index
+        current = call("get", "monitor", monitor)
+        assert (current["layout_index"], current["layout_symbol"]) == (index, symbols[index])
         clients = call("get", "all-clients")["clients"]
         master, first, second = [
             tuple(client[key] for key in ("x", "y", "width", "height"))
             for client in clients
         ]
         match name:
+            case "tile":
+                assert master[0] < first[0] == second[0] and first[1] < second[1]
+            case "monocle":
+                assert master == first == second
             case "scroller":
                 assert master[0] < first[0] < second[0]
                 assert master[1] == first[1] == second[1]
@@ -478,6 +480,21 @@ try:
                 assert master[inner] < second[inner]
                 assert master[1-inner] == second[1-inner]
                 assert master[3-inner] == second[3-inner]
+    assert call("dispatch", "incnmaster,1") == {"success": True}
+    for name in ("deck", "vertical_deck", "center_tile"):
+        assert call("dispatch", f"setlayout,{name}") == {"success": True}
+        a, b, stack = call("get", "all-clients")["clients"]
+        if name == "vertical_deck":
+            assert a["x"] + a["width"] == b["x"] and stack["y"] > a["y"]
+        else:
+            assert stack["x"] > a["x"] == b["x"]
+            if name == "deck":
+                assert a["y"] + a["height"] == b["y"]
+    assert call("dispatch", "incnmaster,-1") == {"success": True}
+    assert call("dispatch", "setlayout,vertical_fair") == {"success": True}
+    for index in range(len(names)):
+        assert call("dispatch", "switch_layout") == {"success": True}
+        assert call("get", "monitor", monitor)["layout_index"] == index
 finally:
     for process in extra_clients:
         if process.poll() is None:

@@ -65,6 +65,32 @@ fn resolves_default_config_in_upstream_conf_then_toml_order() {
 }
 
 #[test]
+fn discovered_config_read_errors_do_not_silently_load_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mango/config.conf");
+    fs::create_dir(path.parent().unwrap()).unwrap();
+    fs::write(&path, [0xff]).unwrap();
+    let selected = resolve_default_config_path_with_roots(Some(dir.path()), None, dir.path())
+        .expect("the file exists during discovery");
+    let mut state = LoadState::default();
+    for kind in [
+        std::io::ErrorKind::InvalidData,
+        std::io::ErrorKind::NotFound,
+    ] {
+        if kind == std::io::ErrorKind::NotFound {
+            fs::remove_file(&path).unwrap();
+        }
+        assert!(matches!(
+            state.load_file(&selected, 0),
+            Err(ConfigLoadError::ReadFailed { path: failed, source })
+                if failed == path && source.kind() == kind
+        ));
+        assert!(state.loaded_files.is_empty());
+        assert!(state.include_stack.is_empty());
+    }
+}
+
+#[test]
 fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() {
     let conf = MangoConfig::load_for_check(Some(&shipped_asset("config.conf"))).unwrap();
     let toml_cfg = MangoConfig::load_for_check(Some(&shipped_asset("config.toml"))).unwrap();

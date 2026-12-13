@@ -29,7 +29,7 @@ use crate::{
 const MAX_INCLUDE_DEPTH: usize = 16;
 const SYSCONF_MANGO_DIR: &str = "/etc/mango";
 
-/// Fatal configuration loading failure (unreadable explicit `-c` file or missing `-p` file).
+/// Fatal configuration loading failure (unreadable selected file or missing `-p` file).
 #[derive(Debug, Error)]
 pub enum ConfigLoadError {
     #[error("failed to read config file '{path}': {source}")]
@@ -136,7 +136,9 @@ pub(crate) fn load_config(
     };
 
     let mut state = LoadState::default();
-    state.load_file(&entry_path, 0, explicit_path.is_some())?;
+    // Only absence during discovery permits defaults. A selected file must
+    // still be readable, including when checking the default path with -p.
+    state.load_file(&entry_path, 0)?;
     resolve_and_check_conflicts(&mut state.key_bindings, &state.keyboard, &mut state.errors);
     state.key_bindings.extend(default_vt_bindings());
 
@@ -293,12 +295,7 @@ impl LoadState {
             });
     }
 
-    fn load_file(
-        &mut self,
-        path: &Path,
-        depth: usize,
-        fatal_if_missing: bool,
-    ) -> Result<(), ConfigLoadError> {
+    fn load_file(&mut self, path: &Path, depth: usize) -> Result<(), ConfigLoadError> {
         let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if !self.include_stack.insert(canonical.clone()) {
             return Err(ConfigLoadError::ReadFailed {
@@ -311,13 +308,10 @@ impl LoadState {
             Ok(content) => content,
             Err(source) => {
                 self.include_stack.remove(&canonical);
-                if fatal_if_missing {
-                    return Err(ConfigLoadError::ReadFailed {
-                        path: path.to_path_buf(),
-                        source,
-                    });
-                }
-                return Ok(());
+                return Err(ConfigLoadError::ReadFailed {
+                    path: path.to_path_buf(),
+                    source,
+                });
             }
         };
 

@@ -26,7 +26,7 @@ use smithay::{
             wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,
         },
     },
-    utils::Serial,
+    utils::{Logical, Rectangle, Serial},
     wayland::{
         buffer::BufferHandler,
         compositor::{
@@ -228,6 +228,33 @@ impl XdgShellHandler for Desktop {
 }
 
 impl Desktop {
+    fn popup_output_bounds(
+        &self,
+        assigned: Option<&str>,
+        parent: Rectangle<i32, Logical>,
+    ) -> Option<Rectangle<i32, Logical>> {
+        // A floating parent can straddle outputs. Prefer its assigned output,
+        // then the largest intersection if the assignment went away on hotplug.
+        let mut best = None;
+        let mut area = 0;
+        for output in self.space.outputs() {
+            let Some(bounds) = self.space.output_geometry(output) else {
+                continue;
+            };
+            if assigned.is_some_and(|name| output.name() == name) {
+                return Some(bounds);
+            }
+            if let Some(overlap) = bounds.intersection(parent) {
+                let pixels = i64::from(overlap.size.w) * i64::from(overlap.size.h);
+                if pixels > area {
+                    best = Some(bounds);
+                    area = pixels;
+                }
+            }
+        }
+        best
+    }
+
     pub(crate) fn position_popup(&self, surface: &PopupSurface, positioner: PositionerState) {
         let popup = PopupKind::Xdg(surface.clone());
         let bounds = find_popup_root_surface(&popup).ok().and_then(|root| {
@@ -236,13 +263,15 @@ impl Desktop {
                 bounds.loc -= geometry.loc + get_popup_toplevel_coords(&popup);
                 return Some(bounds);
             }
-            let window = self.space.elements().find(|window| {
-                window
+            let entry = self.mapped_windows().find(|entry| {
+                entry
+                    .window
                     .toplevel()
                     .is_some_and(|toplevel| toplevel.wl_surface() == &root)
             })?;
-            let window_bounds = self.space.element_geometry(window)?;
-            let mut output_bounds = self.space.output_geometry(self.space.outputs().next()?)?;
+            let window_bounds = self.space.element_geometry(&entry.window)?;
+            let mut output_bounds =
+                self.popup_output_bounds(entry.output_name.as_deref(), window_bounds)?;
             output_bounds.loc -= window_bounds.loc + get_popup_toplevel_coords(&popup);
             Some(output_bounds)
         });
@@ -393,3 +422,41 @@ impl smithay::wayland::selection::primary_selection::PrimarySelectionHandler for
 
 mod primary;
 smithay::delegate_text_input_manager!(Desktop);
+
+#[cfg(test)]
+mod popup_tests {
+    use super::*;
+    use smithay::{
+        output::{Mode, Output, PhysicalProperties, Subpixel},
+        reexports::wayland_server::Display,
+    };
+
+    #[test]
+    fn popup_uses_parent_output_and_falls_back_to_visible_area() {
+        let display = Display::<Desktop>::new().unwrap();
+        let mut desktop = Desktop::new(display.handle()).unwrap();
+        for (name, x) in [("main", 0), ("left", -1000)] {
+            let output = Output::new(
+                name.to_owned(),
+                PhysicalProperties {
+                    size: (0, 0).into(),
+                    subpixel: Subpixel::Unknown,
+                    make: "MangoTest".into(),
+                    model: name.into(),
+                },
+            );
+            let mode = Mode {
+                size: (1000, 800).into(),
+                refresh: 60_000,
+            };
+            output.change_current_state(Some(mode), None, None, Some((x, 0).into()));
+            desktop.space.map_output(&output, (x, 0));
+        }
+        let parent = Rectangle::new((-300, 50).into(), (400, 300).into());
+        let bounds = |name| desktop.popup_output_bounds(name, parent).unwrap().loc.x;
+        assert_eq!(bounds(Some("left")), -1000);
+        assert_eq!(bounds(Some("main")), 0);
+        assert_eq!(bounds(Some("removed")), -1000);
+        assert_eq!(bounds(None), -1000);
+    }
+}

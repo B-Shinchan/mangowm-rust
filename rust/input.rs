@@ -67,7 +67,9 @@ fn evaluate_key_bindings(
             }
             break;
         }
-        if !binding.flags.pass {
+        // A release-only binding runs its action even when the press reached
+        // the client. Swallowing that release would leave the key held there.
+        if !is_release && !binding.flags.pass {
             swallow = true;
         }
         let stops_dispatch = matches!(
@@ -246,8 +248,8 @@ impl Desktop {
                         }
                     }
                 } else if state == KeyState::Released {
-                    let swallowed_press = desktop.shortcuts.remove(&code);
-                    swallow |= swallowed_press;
+                    // Pair releases with the original press across mode changes.
+                    swallow |= desktop.shortcuts.remove(&code);
                 }
 
                 if swallow {
@@ -885,6 +887,53 @@ mod tests {
         let below_first = clamp_point_to_regions((500.0, 1200.0).into(), regions);
         assert!((below_first.x - 500.0).abs() < 1e-6);
         assert!(below_first.y < 1080.0 && below_first.y > 1079.9);
+    }
+
+    #[test]
+    fn release_binding_runs_without_consuming_a_forwarded_modifier_release() {
+        use crate::config::binding::{BindFlags, KeyMatch};
+
+        let code = Keycode::new(133);
+        let sym = Keysym::new(keysyms::KEY_Super_L);
+        let held = BindModifiers {
+            logo: true,
+            ..Default::default()
+        };
+        let bindings = [KeyBinding {
+            mode: "default".to_owned(),
+            is_common_mode: false,
+            is_default_mode: true,
+            flags: BindFlags {
+                release: true,
+                sym: true,
+                ..Default::default()
+            },
+            mods: held,
+            key: KeyMatch::Sym {
+                keysym: sym,
+                unresolved: false,
+            },
+            action: DispatchAction::MasterCount(1),
+            file: None,
+            line: 1,
+        }];
+        let evaluate = |mods, release| {
+            evaluate_key_bindings(
+                &bindings,
+                "default",
+                code,
+                mods,
+                &[sym],
+                release,
+                false,
+                true,
+            )
+        };
+        assert_eq!(evaluate(BindModifiers::default(), false), (vec![], false));
+        assert_eq!(
+            evaluate(held, true),
+            (vec![DispatchAction::MasterCount(1)], false)
+        );
     }
 
     #[test]

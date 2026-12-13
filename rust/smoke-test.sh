@@ -236,6 +236,7 @@ assert len(state) == 1 and state[0]["width"] > 0
 monitor = state[0]["name"]
 client = call("get", "focusing-client")
 assert client["tags"] == [1] and client["is_visible"]
+assert client["is_urgent"] is False
 assert call("get", "client", str(client["id"]))["is_focused"]
 assert call("get", "tag", monitor, "1")["client_count"] == 1
 assert call("dispatch", "setoption,tag_num,31") == {"success": True}

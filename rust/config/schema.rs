@@ -58,7 +58,7 @@ const DEFER_ANIMATION: OptionHandling =
 const DEFER_WM: OptionHandling =
     OptionHandling::Deferred("advanced focus/workspace/scratchpad/bar behavior is pending");
 const DEFER_RENDER: OptionHandling =
-    OptionHandling::Deferred("borders, blur, shadows, opacity, and bar rendering are pending");
+    OptionHandling::Deferred("layer blur, multi-pass blur and bar rendering are pending");
 const DEFER_INPUT: OptionHandling =
     OptionHandling::Deferred("runtime cursor/libinput device configuration is pending");
 const DEFER_OUTPUT: OptionHandling =
@@ -477,16 +477,20 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("workspace_overview_scroll_decel_gain", DEFER_OVERVIEW),
     opt!("overcircle_center_ratio", DEFER_OVERVIEW),
     // Render, blur, shadows, colors, decoration bars
-    opt!("blur", DEFER_RENDER, GlobalValueKind::BoolInt),
+    opt!("blur", OptionHandling::Applied, GlobalValueKind::BoolInt),
     opt!("blur_layer", DEFER_RENDER, GlobalValueKind::BoolInt),
-    opt!("blur_optimized", DEFER_RENDER, GlobalValueKind::BoolInt),
+    opt!(
+        "blur_optimized",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("border_radius", OptionHandling::Applied),
     opt!("blur_params_num_passes", DEFER_RENDER),
-    opt!("blur_params_radius", DEFER_RENDER),
-    opt!("blur_params_noise", DEFER_RENDER),
-    opt!("blur_params_brightness", DEFER_RENDER),
-    opt!("blur_params_contrast", DEFER_RENDER),
-    opt!("blur_params_saturation", DEFER_RENDER),
+    opt!("blur_params_radius", OptionHandling::Applied),
+    opt!("blur_params_noise", OptionHandling::Applied),
+    opt!("blur_params_brightness", OptionHandling::Applied),
+    opt!("blur_params_contrast", OptionHandling::Applied),
+    opt!("blur_params_saturation", OptionHandling::Applied),
     opt!("shadows", OptionHandling::Applied, GlobalValueKind::BoolInt),
     opt!(
         "shadow_only_floating",
@@ -1226,6 +1230,34 @@ fn apply_layout_option(
                 parse_ranged_i32(key, trimmed, -4096, 4096, file, line, raw_line, errors)
             {
                 layout.shadows_position_y = v;
+            }
+        }
+        "blur" | "blur_optimized" => {
+            if let Some(value) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                if key == "blur" {
+                    layout.blur = value;
+                } else {
+                    layout.blur_optimized = value;
+                }
+            }
+        }
+        "blur_params_radius" => {
+            if let Some(v) = parse_ranged_i32(key, trimmed, 0, 100, file, line, raw_line, errors) {
+                layout.blur_params_radius = v;
+            }
+        }
+        "blur_params_brightness"
+        | "blur_params_contrast"
+        | "blur_params_saturation"
+        | "blur_params_noise" => {
+            let max = if key == "blur_params_noise" { 1. } else { 2. };
+            if let Some(v) = parse_ranged_f32(key, trimmed, 0., max, file, line, raw_line, errors) {
+                match key {
+                    "blur_params_brightness" => layout.blur_params_brightness = v,
+                    "blur_params_contrast" => layout.blur_params_contrast = v,
+                    "blur_params_saturation" => layout.blur_params_saturation = v,
+                    _ => layout.blur_params_noise = v,
+                }
             }
         }
         "border_radius" => {

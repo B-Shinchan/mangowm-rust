@@ -76,6 +76,8 @@ impl Desktop {
             content_geometry: Rectangle::default(),
             no_animation: false,
             no_fade_in: false,
+            no_blur: false,
+            blur_id: smithay::backend::renderer::element::Id::new(),
             no_radius: false,
             no_shadow: false,
             focused_opacity: None,

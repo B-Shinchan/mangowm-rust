@@ -103,6 +103,8 @@ pub(crate) struct ClientWindow {
     content_geometry: Rectangle<i32, Logical>,
     no_animation: bool,
     no_fade_in: bool,
+    no_blur: bool,
+    blur_id: smithay::backend::renderer::element::Id,
     no_radius: bool,
     no_shadow: bool,
     focused_opacity: Option<f32>,
@@ -131,6 +133,7 @@ pub(crate) struct Desktop {
     xdg_activation: smithay::wayland::xdg_activation::XdgActivationState,
     foreign_toplevels: ForeignToplevelListState,
     taskbars: toplevel_management::Taskbars,
+    blur_cache: scene::blur::Cache,
     pub(crate) layers: LayerShell,
     pub(crate) shm: ShmState,
     pub(crate) _output_manager: OutputManagerState,
@@ -228,6 +231,7 @@ impl Desktop {
                 &display,
             ),
             taskbars: toplevel_management::Taskbars::new(&display),
+            blur_cache: Default::default(),
             layers: LayerShell::new(&display),
             shm: ShmState::new::<Self>(&display, Vec::new()),
             _output_manager: OutputManagerState::new_with_xdg_output::<Self>(&display),
@@ -403,6 +407,8 @@ impl Desktop {
             content_geometry: Rectangle::default(),
             no_animation: false,
             no_fade_in: false,
+            no_blur: false,
+            blur_id: smithay::backend::renderer::element::Id::new(),
             no_radius: false,
             no_shadow: false,
             focused_opacity: None,
@@ -531,6 +537,7 @@ impl Desktop {
         entry.no_border = false;
         entry.no_animation = false;
         entry.no_fade_in = false;
+        entry.no_blur = false;
         entry.no_radius = false;
         entry.no_shadow = false;
         entry.motion.reset();
@@ -593,6 +600,9 @@ impl Desktop {
             }
             if let Some(value) = rule.no_fade_in {
                 entry.no_fade_in = value;
+            }
+            if let Some(value) = rule.no_blur {
+                entry.no_blur = value;
             }
             if let Some(value) = rule.no_radius {
                 entry.no_radius = value;

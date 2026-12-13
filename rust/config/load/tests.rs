@@ -853,7 +853,7 @@ fn window_rules_and_once_parse_identically_and_record_unsupported_fields() {
             "\
 var=APP_RE,^org\\.example\\.(Player|Dialog)$
 window_rule=app_id:$APP_RE,is_floating:1,width:800,height:600,monitor:DP-1
-window_rule=app_id:^foot$,title:scratch,tags:2|4,no_border:1,no_radius:1,no_animation:0,no_fade_in:1,scroller_proportion:0.75
+window_rule=app_id:^foot$,title:scratch,tags:2|4,no_border:1,no_radius:1,no_blur:1,no_animation:0,no_fade_in:1,scroller_proportion:0.75
 window_rule_once=title:Welcome,is_floating:0,tags:3,is_named_scratchpad:1,animation_type_open:zoom,global_key_binding:SUPER-w
 window_rule=app_id:sp,tags:0,offset_x:20
 ",
@@ -879,6 +879,7 @@ title = \"scratch\"
 tags = \"2|4\"
 no_border = 1
 no_radius = 1
+no_blur = 1
 no_animation = 0
 no_fade_in = 1
 scroller_proportion = 0.75
@@ -921,6 +922,7 @@ offset_x = 20
 
     let r1 = &conf.window_rules[1];
     assert_eq!(r1.no_radius, Some(true));
+    assert_eq!(r1.no_blur, Some(true));
     assert_eq!(r1.no_animation, Some(false));
     assert_eq!(r1.no_fade_in, Some(true));
     assert!(r1.matches(Some("foot"), Some("my-scratch-win")));
@@ -1309,4 +1311,37 @@ fn include_path_is_expanded_only_once() {
     let config = MangoConfig::load_for_check(Some(&main)).unwrap();
     assert!(!config.errors.has_errors());
     assert_eq!(config.layout.border_radius, 13);
+}
+
+#[test]
+fn optimized_blur_controls_apply_and_invalid_values_keep_the_previous_configuration() {
+    let mut config = MangoConfig::default();
+    assert!(!config.layout.blur);
+    assert!(config.layout.blur_optimized);
+    for (name, value) in [
+        ("blur", "1"),
+        ("blur_params_radius", "9"),
+        ("blur_params_noise", "0.12"),
+        ("blur_params_contrast", "1.3"),
+        ("blur_params_brightness", "0.75"),
+        ("blur_params_saturation", "0.85"),
+    ] {
+        config.apply_runtime_option(name, value).unwrap();
+    }
+    assert!(config.layout.blur);
+    assert_eq!(config.layout.blur_params_radius, 9);
+    assert_eq!(config.layout.blur_params_noise, 0.12);
+    assert_eq!(config.layout.blur_params_brightness, 0.75);
+    assert_eq!(config.layout.blur_params_contrast, 1.3);
+    assert_eq!(config.layout.blur_params_saturation, 0.85);
+    let before = config.layout.clone();
+    for (name, value) in [
+        ("blur", "2"),
+        ("blur_params_radius", "101"),
+        ("blur_params_noise", "1.1"),
+        ("blur_params_saturation", "nan"),
+    ] {
+        assert!(config.apply_runtime_option(name, value).is_err());
+        assert_eq!(config.layout, before);
+    }
 }

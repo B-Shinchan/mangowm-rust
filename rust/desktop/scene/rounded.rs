@@ -2,7 +2,6 @@
 //! strips in the same texture draw on both GLES and multi-GPU renderers.
 use smithay::{
     backend::renderer::{
-        Renderer,
         element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
         utils::{CommitCounter, DamageSet, OpaqueRegions},
     },
@@ -115,6 +114,7 @@ pub(crate) struct Rounded<E> {
     element: E,
     mask: Option<Mask>,
     destination: Option<Rect>,
+    blur: Option<Box<super::blur::Blur>>,
 }
 
 impl<E: Element> Rounded<E> {
@@ -122,6 +122,7 @@ impl<E: Element> Rounded<E> {
         Self {
             element,
             mask: None,
+            blur: None,
             destination: None,
         }
     }
@@ -130,8 +131,15 @@ impl<E: Element> Rounded<E> {
         Self {
             element,
             mask: Some(mask),
+            blur: None,
             destination: None,
         }
+    }
+
+    pub(super) fn backdrop(element: E, mask: Mask, scale: f64, effect: super::blur::Blur) -> Self {
+        let mut result = Self::clipped(element, mask, scale);
+        result.blur = Some(Box::new(effect));
+        result
     }
 
     // Scale each subsurface about the same window origin. Round both edges
@@ -143,6 +151,7 @@ impl<E: Element> Rounded<E> {
         Self {
             element,
             mask: Some(mask),
+            blur: None,
             destination: Some(destination),
         }
     }
@@ -153,6 +162,10 @@ impl<E: Element> Rounded<E> {
         let Some(m) = self.mask else { return commit };
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut hash = DefaultHasher::new();
+        if let Some(blur) = &self.blur {
+            self.element.id().hash(&mut hash);
+            blur.params.map(f32::to_bits).hash(&mut hash);
+        }
         (
             m.bounds.loc.x,
             m.bounds.loc.y,
@@ -168,7 +181,9 @@ impl<E: Element> Rounded<E> {
 
 impl<E: Element> Element for Rounded<E> {
     fn id(&self) -> &Id {
-        self.element.id()
+        self.blur
+            .as_ref()
+            .map_or_else(|| self.element.id(), |blur| &blur.id)
     }
     fn current_commit(&self) -> CommitCounter {
         self.translate(self.element.current_commit())
@@ -194,6 +209,15 @@ impl<E: Element> Element for Rounded<E> {
         scale: Scale<f64>,
         commit: Option<CommitCounter>,
     ) -> DamageSet<i32, Physical> {
+        if self.blur.is_some() {
+            if commit == Some(self.current_commit()) {
+                return DamageSet::default();
+            }
+            // Neighbouring samples can change when the source changes outside
+            // the damage rectangle. Cover both the old and new clip.
+            return std::iter::once(Rectangle::from_size(self.element.geometry(scale).size))
+                .collect();
+        }
         if let Some(dst) = self.destination {
             return std::iter::once(Rectangle::from_size(dst.size)).collect();
         }
@@ -225,7 +249,7 @@ impl<E: Element> Element for Rounded<E> {
     }
 }
 
-impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
+impl<R: super::blur::BlurRenderer, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
     fn draw(
         &self,
         frame: &mut R::Frame<'_, '_>,
@@ -238,6 +262,12 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
             let clipped = mask.clip(damage);
             if clipped.is_empty() {
                 return Ok(());
+            }
+            if let Some(blur) = &self.blur {
+                R::set_blur(frame, Some(blur));
+                let result = self.element.draw(frame, src, dst, &clipped, opaque);
+                R::set_blur(frame, None);
+                return result;
             }
             self.element.draw(frame, src, dst, &clipped, opaque)
         } else {

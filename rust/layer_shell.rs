@@ -312,6 +312,35 @@ impl LayerShell {
         }
     }
 
+    /// Only background-layer roots are eligible as optimized blur sources.
+    /// Never include popups, lock surfaces, panels or application windows.
+    pub(crate) fn wallpaper<R: Renderer + ImportAll>(
+        &self,
+        renderer: &mut R,
+        output: &Output,
+        output_origin: Point<i32, Logical>,
+    ) -> Option<WaylandSurfaceRenderElement<R>>
+    where
+        R::TextureId: Clone + 'static,
+    {
+        use smithay::backend::renderer::element::{Element, Id};
+        let panel = self
+            .front_to_back(output)
+            .find(|panel| panel.state.layer == Layer::Background)?;
+        let surface = panel.surface.wl_surface();
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        render_elements_from_surface_tree::<R, WaylandSurfaceRenderElement<R>>(
+            renderer,
+            surface,
+            (panel.geometry.loc - output_origin).to_physical_precise_round(scale),
+            scale,
+            1.,
+            Kind::Unspecified,
+        )
+        .into_iter()
+        .find(|e| *e.id() == Id::from_wayland_resource(surface))
+    }
+
     pub(crate) fn render_elements<R: Renderer + ImportAll>(
         &self,
         renderer: &mut R,

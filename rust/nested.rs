@@ -257,9 +257,9 @@ fn draw(
 
     let regions = {
         let buffer_age = backend.buffer_age().unwrap_or(0);
-        let (renderer, mut framebuffer) = backend
-            .bind()
-            .map_err(|error| io::Error::other(format!("binding nested frame: {error}")))?;
+        // Importing surfaces and compiling wallpaper effects can make a
+        // surfaceless EGL context current. Bind the host target after that.
+        let renderer = backend.renderer();
         let origin = desktop
             .space
             .output_geometry(output)
@@ -339,6 +339,9 @@ fn draw(
             );
             desktop.config.layout.root_color.to_premultiplied()
         };
+        let (renderer, mut framebuffer) = backend
+            .bind()
+            .map_err(|error| io::Error::other(format!("binding nested frame: {error}")))?;
         damage
             .render_output(
                 renderer,

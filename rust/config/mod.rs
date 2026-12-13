@@ -55,6 +55,13 @@ pub struct LayoutConfig {
     pub sloppy_focus: bool,
     pub warp_cursor: bool,
     pub swipe_min_threshold: f64,
+    pub blur: bool,
+    pub blur_optimized: bool,
+    pub blur_params_radius: i32,
+    pub blur_params_brightness: f32,
+    pub blur_params_contrast: f32,
+    pub blur_params_saturation: f32,
+    pub blur_params_noise: f32,
     pub shadows: bool,
     pub shadow_only_floating: bool,
     pub shadows_size: i32,
@@ -138,6 +145,13 @@ impl Default for LayoutConfig {
             sloppy_focus: true,
             warp_cursor: true,
             swipe_min_threshold: 1.,
+            blur: false,
+            blur_optimized: true,
+            blur_params_radius: 5,
+            blur_params_brightness: 0.9,
+            blur_params_contrast: 0.9,
+            blur_params_saturation: 1.2,
+            blur_params_noise: 0.02,
             shadows: false,
             shadow_only_floating: true,
             shadows_size: 10,
@@ -265,6 +279,7 @@ pub struct WindowRuleConfig {
     pub no_border: Option<bool>,
     pub no_animation: Option<bool>,
     pub no_fade_in: Option<bool>,
+    pub no_blur: Option<bool>,
     pub no_radius: Option<bool>,
     pub no_shadow: Option<bool>,
     pub no_force_center: Option<bool>,
@@ -295,6 +310,7 @@ impl PartialEq for WindowRuleConfig {
             && self.no_border == other.no_border
             && self.no_animation == other.no_animation
             && self.no_fade_in == other.no_fade_in
+            && self.no_blur == other.no_blur
             && self.no_radius == other.no_radius
             && self.no_shadow == other.no_shadow
             && self.no_force_center == other.no_force_center

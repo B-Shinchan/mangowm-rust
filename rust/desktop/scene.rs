@@ -9,6 +9,7 @@ use smithay::{
     desktop::space::SpaceRenderElements,
 };
 
+pub(crate) mod blur;
 pub(super) mod focus;
 pub(super) mod motion;
 pub(crate) mod rounded;
@@ -124,7 +125,7 @@ fn edges(size: smithay::utils::Size<i32, Logical>, b: i32) -> [Rectangle<i32, Lo
 }
 
 impl Desktop {
-    pub(crate) fn scene<R: Renderer + ImportAll>(
+    pub(crate) fn scene<R: blur::BlurRenderer + ImportAll>(
         &self,
         renderer: &mut R,
         output: &Output,
@@ -276,7 +277,27 @@ impl Desktop {
                     |_, _, _| true,
                 );
             }
+            let mut needs_blur = cfg.blur
+                && cfg.blur_optimized
+                && cfg.blur_params_radius > 0
+                && !entry.no_blur
+                && alpha > 0.;
             for surface in surfaces {
+                // Avoid re-importing the wallpaper or running a shader behind
+                // a completely opaque client, including during a resize.
+                if needs_blur && alpha >= 1. {
+                    let at = surface.geometry(scale.into()).loc;
+                    let client =
+                        Rectangle::new(origin, geometry.size).to_physical_precise_round(scale);
+                    let local = Rectangle::new(client.loc - at, client.size);
+                    if surface
+                        .opaque_regions(scale.into())
+                        .iter()
+                        .any(|r| r.contains_rect(local))
+                    {
+                        needs_blur = false;
+                    }
+                }
                 let is_client = tree.contains(surface.id());
                 let element = SpaceRenderElements::Surface(surface);
                 elements.push(if is_client && resizing {
@@ -317,6 +338,31 @@ impl Desktop {
                         elements.push(Rounded::plain(solid(buf, rect, color)));
                     }
                 }
+            }
+            if needs_blur
+                && let Some(background) = self.layers.wallpaper(renderer, output, bounds.loc)
+                && let Some(program) = self.blur_cache.program(renderer.gles())
+            {
+                let size = background.geometry(scale.into()).size;
+                let radius = cfg.blur_params_radius as f32 * scale as f32 / 2.;
+                let effect = blur::Blur {
+                    id: entry.blur_id.clone(),
+                    program,
+                    params: [
+                        radius / size.w.max(1) as f32,
+                        radius / size.h.max(1) as f32,
+                        cfg.blur_params_brightness,
+                        cfg.blur_params_contrast,
+                        cfg.blur_params_saturation,
+                        cfg.blur_params_noise,
+                    ],
+                };
+                elements.push(Rounded::backdrop(
+                    SpaceRenderElements::Surface(background),
+                    mask,
+                    scale,
+                    effect,
+                ));
             }
             if cfg.shadows
                 && !entry.no_shadow

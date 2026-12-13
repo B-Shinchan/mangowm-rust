@@ -80,6 +80,15 @@ const DRM_RESUME_RETRIES: u8 = 10;
 
 type BackendApi = GbmGlesBackend<GlesRenderer, DrmDeviceFd>;
 type NativeRenderer<'a> = MultiRenderer<'a, 'a, BackendApi, BackendApi>;
+impl crate::desktop::scene::blur::BlurRenderer for NativeRenderer<'_> {
+    fn gles(&mut self) -> &mut GlesRenderer {
+        self.as_mut()
+    }
+    fn set_blur(frame: &mut Self::Frame<'_, '_>, blur: Option<&crate::desktop::scene::blur::Blur>) {
+        crate::desktop::scene::blur::apply(frame.as_mut(), blur);
+    }
+}
+
 type NativeOutputManager = DrmOutputManager<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,

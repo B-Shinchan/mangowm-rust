@@ -1,6 +1,6 @@
 # Continuation
 
-Generation 221 is active. Do not reinstall 9c6c1e4. Keep 220 as fallback. Test newer changes in isolation until a new system build and attended transition. The system flake still needs reconciliation before a normal rebuild. Hardware checks must distinguish the running executable from main.
+Preserve Niri on generation 222. Do not reinstall acef5f5. The last Mango shutdown reported DRM restore permission denied. Recheck shutdown, VT return, device release and hotplug with the newer lifetime changes only in an attended hardware test. See logs/seat-suite.log and seat-smoke.log in the parent workspace.
 
 The pending capture work needs lock and capture-shield isolation before publishing a capture global. The current portal backend failed at startup. Keep validation on synthetic surfaces. The acef5f5 detached candidate excludes the later layer fades. Layer pixel checks are in verified-acef5f5-*/extra/layer-final against the newer development binary.
 

@@ -1,6 +1,6 @@
 # Project state · 13 December 2026
 
-Generation 221 booted 9c6c1e4. Verified system and executable paths and active DMS, with two Wayland windows tiled on tag 1. The old clipboard relay is inactive. The latest stack actions, opening fades, radius rules and focus animations are subsequent source changes.
+Generation 222 booted the acef5f5 system. Niri is active. Mango previously ran on this boot and logged a DRM state restore failure during shutdown. The later layer and DRM lifetime changes are outside this system.
 
 The active wlroots portal backend failed at startup because both capture protocols are absent. Main now supports upper-layer opening fades and ordered namespace rules. The system candidate at acef5f5 predates these layer changes.
 

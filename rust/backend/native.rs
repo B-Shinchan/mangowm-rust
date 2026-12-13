@@ -6,7 +6,10 @@ use std::{
     error::Error,
     ffi::OsString,
     io::{self, Write},
-    os::{fd::AsFd, unix::net::UnixStream},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::net::UnixStream,
+    },
     path::Path,
     rc::Rc,
     sync::Arc,
@@ -144,12 +147,65 @@ impl DeviceRetry {
     }
 }
 
+// The notifier holds a strong reference to Smithay's DRM device. Remove it
+// before dropping the output manager, while the libseat notifier is alive.
+struct DrmRegistration<T: 'static> {
+    handle: LoopHandle<'static, T>,
+    token: RegistrationToken,
+}
+impl<T> Drop for DrmRegistration<T> {
+    fn drop(&mut self) {
+        self.handle.remove(self.token);
+    }
+}
+
+// libseat identifies a device by the original descriptor number. Smithay and
+// GBM own a duplicate, so hot-unplug and early errors can always return the
+// original to Session::close exactly once.
+struct SeatDevice<S: Session> {
+    session: S,
+    fd: Option<OwnedFd>,
+}
+impl<S: Session> SeatDevice<S> {
+    fn acquire(session: S, fd: OwnedFd) -> io::Result<(Self, OwnedFd)> {
+        let duplicate = fd.try_clone();
+        let device = Self {
+            session,
+            fd: Some(fd),
+        };
+        Ok((device, duplicate?))
+    }
+}
+impl<S: Session> Drop for SeatDevice<S> {
+    fn drop(&mut self) {
+        if let Some(fd) = self.fd.take()
+            && self.session.close(fd).is_err()
+        {
+            warn!("failed to release DRM device through the seat session");
+        }
+    }
+}
+
+// Undo GPU registration even if renderer setup or notifier insertion fails.
+struct RenderNodeRegistration {
+    node: DrmNode,
+    manager: Rc<RefCell<GpuManager<BackendApi>>>,
+}
+
+impl Drop for RenderNodeRegistration {
+    fn drop(&mut self) {
+        self.manager.borrow_mut().as_mut().remove_node(&self.node);
+    }
+}
+
 struct GpuBackend {
-    connector_retry: DeviceRetry,
-    drm_output_manager: NativeOutputManager,
-    drm_token: RegistrationToken,
-    render_node: DrmNode,
+    // Drop order matters for both normal shutdown and error unwinding.
+    _registration: DrmRegistration<NativeState>,
     surfaces: HashMap<crtc::Handle, OutputSurface>,
+    drm_output_manager: NativeOutputManager,
+    renderer: RenderNodeRegistration,
+    _seat_device: SeatDevice<LibSeatSession>,
+    connector_retry: DeviceRetry,
     connectors: HashMap<connector::Handle, crtc::Handle>,
     resume_retry: Option<(Instant, u8)>,
 }
@@ -363,7 +419,7 @@ fn device_is_primary_kms(dev: u64) -> Result<DrmNode, Box<dyn Error>> {
 }
 
 impl NativeState {
-    fn handle_udev_event(&mut self, event: UdevEvent, handle: &LoopHandle<'_, NativeState>) {
+    fn handle_udev_event(&mut self, event: UdevEvent, handle: &LoopHandle<'static, NativeState>) {
         match event {
             UdevEvent::Added { device_id, path } => {
                 if let Err(err) = self.device_added(device_id, &path, handle) {
@@ -389,7 +445,7 @@ impl NativeState {
         &mut self,
         device_id: u64,
         path: &Path,
-        handle: &LoopHandle<'_, NativeState>,
+        handle: &LoopHandle<'static, NativeState>,
     ) -> Result<(), Box<dyn Error>> {
         let node = device_is_primary_kms(device_id)?;
         if self.backends.contains_key(&node) {
@@ -403,6 +459,7 @@ impl NativeState {
             .map_err(|err| {
                 io::Error::other(format!("libseat open {} failed: {err}", path.display()))
             })?;
+        let (seat_device, fd) = SeatDevice::acquire(self.session.clone(), fd)?;
         let drm_fd = DrmDeviceFd::new(DeviceFd::from(fd));
 
         let (drm, notifier) = DrmDevice::new(drm_fd.clone(), true)
@@ -419,6 +476,10 @@ impl NativeState {
                 io::Error::other(format!("EGL/GBM renderer registration failed: {err}"))
             })?;
 
+        let registration = RenderNodeRegistration {
+            node: render_node,
+            manager: self.gpu_manager.clone(),
+        };
         let formats = {
             let mut gpu = self.gpu_manager.borrow_mut();
             let renderer = gpu.single_renderer(&render_node).map_err(|err| {
@@ -471,8 +532,12 @@ impl NativeState {
             node,
             GpuBackend {
                 drm_output_manager,
-                drm_token,
-                render_node,
+                _registration: DrmRegistration {
+                    handle: handle.clone(),
+                    token: drm_token,
+                },
+                _seat_device: seat_device,
+                renderer: registration,
                 surfaces: HashMap::new(),
                 connectors: HashMap::new(),
                 resume_retry: None,
@@ -487,7 +552,6 @@ impl NativeState {
         let Some(mut backend) = self.backends.remove(&node) else {
             return;
         };
-        handle.remove(backend.drm_token);
         let mut unmapped = false;
         for (_, mut surface) in backend.surfaces.drain() {
             if let Some(token) = surface.retry_token.take() {
@@ -500,10 +564,7 @@ impl NativeState {
             self.desktop.remove_output(&surface.output);
             unmapped = true;
         }
-        self.gpu_manager
-            .borrow_mut()
-            .as_mut()
-            .remove_node(&backend.render_node);
+        drop(backend);
         if unmapped {
             self.desktop.relayout();
         }
@@ -572,7 +633,7 @@ impl NativeState {
                     }
                 }
             }
-            (res_handles, infos, backend.render_node)
+            (res_handles, infos, backend.renderer.node)
         };
 
         let connector_states: HashMap<_, _> = connector_infos
@@ -1181,7 +1242,7 @@ impl NativeState {
                 surface.needs_redraw = true;
                 return Ok(());
             }
-            (backend.render_node, surface.output.clone())
+            (backend.renderer.node, surface.output.clone())
         };
 
         // A pending page flip already queued the redraw. Only traverse the
@@ -1309,7 +1370,7 @@ pub(crate) fn run_with_readiness(
     readiness_fd: Option<i32>,
     config: MangoConfig,
 ) -> Result<(), Box<dyn Error>> {
-    let mut event_loop: EventLoop<NativeState> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<'static, NativeState> = EventLoop::try_new()?;
     let handle = event_loop.handle();
     let mut display = Display::<Desktop>::new()?;
     let desktop = Desktop::new_with_config(display.handle(), config)?;
@@ -1662,6 +1723,67 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drm_source_releases_its_device_before_the_event_loop_exits() {
+        let event_loop = EventLoop::<()>::try_new().unwrap();
+        let handle = event_loop.handle();
+        let owner = Rc::new(());
+        let observer = Rc::downgrade(&owner);
+        let token = handle
+            .insert_source(
+                Timer::from_duration(Duration::from_secs(60)),
+                move |_, _, _| {
+                    let _keep = &owner;
+                    TimeoutAction::Drop
+                },
+            )
+            .unwrap();
+        let source = DrmRegistration {
+            handle: handle.clone(),
+            token,
+        };
+        assert!(observer.upgrade().is_some());
+        drop(source);
+        assert!(observer.upgrade().is_none());
+    }
+
+    #[test]
+    fn seat_receives_the_original_descriptor_exactly_once_on_early_return() {
+        use std::os::fd::AsRawFd;
+        struct Seat(Rc<RefCell<Vec<i32>>>);
+        impl Session for Seat {
+            type Error = ();
+            fn open(&mut self, _: &Path, _: OFlags) -> Result<OwnedFd, ()> {
+                unreachable!()
+            }
+            fn close(&mut self, fd: OwnedFd) -> Result<(), ()> {
+                self.0.borrow_mut().push(fd.as_raw_fd());
+                Ok(())
+            }
+            fn change_vt(&mut self, _: i32) -> Result<(), ()> {
+                unreachable!()
+            }
+            fn is_active(&self) -> bool {
+                true
+            }
+            fn seat(&self) -> String {
+                String::new()
+            }
+        }
+        let closed = Rc::new(RefCell::new(Vec::new()));
+        let (fd, _peer) = UnixStream::pair().unwrap();
+        let original = fd.as_raw_fd();
+        let fail_setup = || -> io::Result<()> {
+            let (_guard, duplicate) = SeatDevice::acquire(Seat(closed.clone()), fd.into())?;
+            assert_ne!(duplicate.as_raw_fd(), original);
+            drop(duplicate);
+            assert!(closed.borrow().is_empty());
+            Err(io::Error::other("simulated initialization failure"))
+        };
+        assert!(fail_setup().is_err());
+        assert_eq!(*closed.borrow(), [original]);
+    }
 
     #[test]
     fn device_retry_preserves_deadline_and_stops_after_five_attempts() {

@@ -189,7 +189,10 @@ mod tests {
     use std::{
         ffi::{OsStr, OsString},
         io::{self, BufRead, BufReader, Cursor, Read, Write},
-        os::unix::{ffi::OsStrExt, net::UnixStream},
+        os::unix::{
+            ffi::OsStrExt,
+            net::{UnixListener, UnixStream},
+        },
         process::ExitCode,
         sync::mpsc,
         thread,
@@ -592,5 +595,164 @@ mod tests {
         worker.join().unwrap();
         assert_eq!(exit_code(result), ExitCode::SUCCESS);
         assert_eq!(output.len(), MAX_REPLY_BYTES);
+    }
+
+    #[test]
+    fn request_joining_preserves_malformed_selectors_missing_args_commas_and_empty_values() {
+        let cases: &[(&[&str], &[u8])] = &[
+            (&[""], b"\n"),
+            (&["get"], b"get\n"),
+            (&["watch"], b"watch\n"),
+            (&["dispatch"], b"dispatch\n"),
+            (&["get", ""], b"get \n"),
+            (&["get", "monitor"], b"get monitor\n"),
+            (&["get", "monitor", ""], b"get monitor \n"),
+            (
+                &["get", "monitor", "DP-1", "extra"],
+                b"get monitor DP-1 extra\n",
+            ),
+            (&["get", "client", "notanumber"], b"get client notanumber\n"),
+            (&["get", "tag", "DP-1"], b"get tag DP-1\n"),
+            (&["get", "tag", "DP-1", "0"], b"get tag DP-1 0\n"),
+            (&["get", "tag", "", "1"], b"get tag  1\n"),
+            (&["watch", "version"], b"watch version\n"),
+            (&["dispatch", ""], b"dispatch \n"),
+            (&["dispatch", "", ""], b"dispatch  \n"),
+            (&["dispatch", ","], b"dispatch ,\n"),
+            (&["dispatch", "foo,,bar,"], b"dispatch foo,,bar,\n"),
+            (&["dispatch", "movewin,+10,"], b"dispatch movewin,+10,\n"),
+            (
+                &["dispatch", "setoption,key,"],
+                b"dispatch setoption,key,\n",
+            ),
+            (
+                &["dispatch", "setoption,circle_layout,tile,scroller,monocle"],
+                b"dispatch setoption,circle_layout,tile,scroller,monocle\n",
+            ),
+            (
+                &["dispatch", "movewin,10,100", "client,"],
+                b"dispatch movewin,10,100 client,\n",
+            ),
+            (
+                &["dispatch", "movewin,10,100", "client,abc"],
+                b"dispatch movewin,10,100 client,abc\n",
+            ),
+            (&["--unknown", "-v"], b"--unknown -v\n"),
+            (&["get", "--help"], b"get --help\n"),
+            (&["dispatch", "-h"], b"dispatch -h\n"),
+        ];
+
+        for (args, expected) in cases {
+            let mut iter = args.iter().map(OsString::from);
+            let first = iter.next().unwrap();
+            let actual = request_bytes(&first, iter).unwrap();
+            assert_eq!(actual, *expected, "mismatch for {args:?}");
+        }
+
+        // Exact multi-arg wire bound (MAX_REQUEST_BYTES = 4095 including space and '\n').
+        let tail = "y".repeat(MAX_REQUEST_BYTES - "dispatch ".len() - 1);
+        let at_limit = request_bytes(OsStr::new("dispatch"), vec![OsString::from(&tail)]).unwrap();
+        assert_eq!(at_limit.len(), MAX_REQUEST_BYTES);
+        assert!(
+            request_bytes(
+                OsStr::new("dispatch"),
+                vec![OsString::from(&tail), OsString::from("")],
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn run_with_forwards_non_initial_help_and_malformed_requests_preserving_response_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("mango-ipc.sock");
+        let listener = UnixListener::bind(&sock_path).unwrap();
+
+        let cases: &[(&[&str], &[u8], &[u8])] = &[
+            (
+                &["--version"],
+                b"--version\n",
+                b"{\"error\":\"unknown command\"}\n",
+            ),
+            (
+                &["get", "--help"],
+                b"get --help\n",
+                b"{\"error\":\"unknown command\"}\n",
+            ),
+            (
+                &["get", "monitor"],
+                b"get monitor\n",
+                b"{\"error\":\"unknown command\"}\n",
+            ),
+            (
+                &["get", "client", "abc"],
+                b"get client abc\n",
+                b"{\"error\":\"client not found\"}\n",
+            ),
+            (
+                &["get", "tag", "", "0"],
+                b"get tag  0\n",
+                b"{\"error\":\"invalid monitor or tag index\"}\n",
+            ),
+            (
+                &["dispatch", ","],
+                b"dispatch ,\n",
+                b"{\"error\":\"unknown function\"}\n",
+            ),
+            (
+                &["dispatch", "foo,,bar,"],
+                b"dispatch foo,,bar,\n",
+                b"{\"error\":\"unknown function\"}\n",
+            ),
+            (
+                &["dispatch", ""],
+                b"dispatch \n",
+                b"{\"error\":\"unknown function\"}\n",
+            ),
+            (
+                &["dispatch", "movewin,10,100", "client,4"],
+                b"dispatch movewin,10,100 client,4\n",
+                b"{\"success\":true}\n",
+            ),
+        ];
+
+        let expected_requests: Vec<(Vec<u8>, Vec<u8>)> = cases
+            .iter()
+            .map(|(_, req, resp)| (req.to_vec(), resp.to_vec()))
+            .collect();
+        let server = thread::spawn(move || {
+            for (expected_req, resp) in expected_requests {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = Vec::new();
+                reader.read_until(b'\n', &mut line).unwrap();
+                assert_eq!(line, expected_req);
+                stream.write_all(&resp).unwrap();
+                stream.flush().unwrap();
+            }
+        });
+
+        for (args, _, expected_resp) in cases {
+            let mut output = Vec::new();
+            let result = run_with(
+                os_args(args),
+                Some(sock_path.as_os_str().to_owned()),
+                &mut output,
+            );
+            assert_eq!(exit_code(result), ExitCode::SUCCESS, "failed for {args:?}");
+            assert_eq!(output, *expected_resp, "response mismatch for {args:?}");
+        }
+        server.join().unwrap();
+
+        let non_socket = dir.path().join("not-a-socket");
+        std::fs::write(&non_socket, b"x").unwrap();
+        let mut output = Vec::new();
+        let err = run_with(
+            os_args(&["get", "version"]),
+            Some(non_socket.into_os_string()),
+            &mut output,
+        );
+        assert_eq!(exit_code(err), ExitCode::FAILURE);
+        assert!(output.is_empty());
     }
 }

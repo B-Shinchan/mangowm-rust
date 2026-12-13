@@ -97,6 +97,72 @@ bindr=Super,Super_L,spawn,rofi -show run
 
 A mouse button press or release cancels a pending modifier tap. A scroll cancels it only when it matches an axis binding.
 
+## Optional Direct Layout Bindings (`assets/layout-bindings.conf`)
+
+Both shipped default profiles (`assets/config.conf` and `assets/config.toml`) bind `Super+n` to `switch_layout` and leave direct layout chords optional. To add all 14 direct `setlayout` bindings to a `.conf` profile:
+
+1. Copy `assets/layout-bindings.conf` into your config directory (for example, `~/.config/mango/layout-bindings.conf`).
+2. Include it from `config.conf` using `source` (required) or `source_optional` (ignored if missing):
+
+```ini
+# Ensure the bindings register in the default mode if an earlier key_mode was set
+key_mode=default
+source_optional=./layout-bindings.conf
+```
+
+Relative `source` / `source_optional` paths resolve from the parent config file's directory (`~/` expands to `$HOME`, and previously defined `var=name,value` variables expand as `${name}`). Because `assets/layout-bindings.conf` does not set `key_mode`, its bindings inherit whichever `key_mode` is active at the include line.
+
+### Checked Direct-Letter Layout Mapping
+
+| Chord | Action | Layout Symbol | Cycle Index |
+| :--- | :--- | :--- | :--- |
+| `SUPER+CTRL+t` | `setlayout,tile` | `T` | `0` |
+| `SUPER+CTRL+s` | `setlayout,scroller` | `S` | `1` |
+| `SUPER+CTRL+g` | `setlayout,grid` | `G` | `2` |
+| `SUPER+CTRL+m` | `setlayout,monocle` | `M` | `3` |
+| `SUPER+CTRL+d` | `setlayout,deck` | `K` | `4` |
+| `SUPER+CTRL+c` | `setlayout,center_tile` | `CT` | `5` |
+| `SUPER+CTRL+r` | `setlayout,right_tile` | `RT` | `6` |
+| `SUPER+CTRL+SHIFT+s` | `setlayout,vertical_scroller` | `VS` | `7` |
+| `SUPER+CTRL+SHIFT+t` | `setlayout,vertical_tile` | `VT` | `8` |
+| `SUPER+CTRL+SHIFT+g` | `setlayout,vertical_grid` | `VG` | `9` |
+| `SUPER+CTRL+SHIFT+d` | `setlayout,vertical_deck` | `VK` | `10` |
+| `SUPER+CTRL+w` | `setlayout,dwindle` | `DW` | `11` |
+| `SUPER+CTRL+f` | `setlayout,fair` | `F` | `12` |
+| `SUPER+CTRL+SHIFT+f` | `setlayout,vertical_fair` | `VF` | `13` |
+
+## Precedence, Held Modifiers, and Shipped Configs
+
+### Duplicate Chord Precedence
+
+- **Load-time conflict check**: `resolve_and_check_conflicts` rejects duplicate chords that share modifiers, overlapping keycode/keysym, and overlapping `key_mode` (including `common`) unless **both** bindings set the `c` (`conflict`) flag. On `reload_config`, a conflict error keeps the previous working bindings active.
+- **Runtime dispatch order**: User bindings are checked in registration/include order (with built-in `Ctrl+Alt+F1..F12` VT-switch bindings appended last). The **first matching binding wins** and stops evaluation unless it has `c` (`allow_conflict`), except `setkeymode`, `reload_config`, `load_config_file`, and `chvt`, which always stop dispatch. A `bindn` (`no_repeat`) match also stops repeat fallthrough.
+
+### Held Modifiers
+
+- **Pre-update modifier sampling**: Both C (`src/input/keyboard.c`) and Rust (`rust/input.rs`) read `prev_mods` before XKB updates modifier state for the current key event. Held modifiers must match the binding's modifier mask exactly; extra held modifiers prevent a match.
+- **Modifier-tap release (`bindr`)**: Non-repeat key presses record `last_hold_keycode`. A `bindr` release binding fires only if the released key matches `last_hold_keycode`, and pressing another key, pointer button, or matching scroll cancels it so holding `Super_L` during `SUPER+CTRL+t` does not trigger a `bindr=SUPER,Super_L,...` tap binding on release.
+
+### Shipped Config Comparison (`config.conf` vs `config.toml`)
+
+| Aspect | `assets/config.conf` | `assets/config.toml` |
+| :--- | :--- | :--- |
+| Binding syntax | `bind[flags]=MODS,KEY,DISPATCH[,ARGS]` | `[bind.<mode>.<flags>]` with `"MODS+KEY" = "DISPATCH[,ARGS]"` |
+| Mode selection | Stateful `key_mode=<name>` directive | Table path `[bind.default]`, `[bind.common.conflict]`, etc. |
+| Default layout key | `bind=SUPER,n,switch_layout` | `"SUPER+n" = "switch_layout"` under `[bind.default]` |
+| Including `layout-bindings.conf` | `source_optional=./layout-bindings.conf` | `source_optional = "./layout-bindings.conf"` (at root or `[global]`) |
+| Registration & dispatch | Both parse into `KeyBinding`, run XKB + conflict resolution, and dispatch via `evaluate_key_bindings` → `DispatchAction` | Same shared registration and dispatch pipeline |
+
+### Verifying Bindings with `mango -p` and `mmsg`
+
+- **Offline parse & conflict check**: Run `mango -c path/to/config.conf -p` to verify `source`/`source_optional` inclusion and confirm zero duplicate-chord conflicts before starting a session.
+- **Live IPC verification**:
+  - `mmsg get keymode` — confirm the active `key_mode` (e.g., `default`).
+  - `mmsg get monitor <name>` (or `mmsg get all-monitors`) — inspect `layout_index` (`0..13`) and `layout_symbol` (`T`..`VF`) after pressing a layout chord.
+  - `mmsg get tag <mon> <idx>` / `mmsg get layouts` — confirm per-tag `layout` symbol and supported layout symbols.
+  - `mmsg watch monitor <name>` — stream live `layout_index` / `layout_symbol` changes as chords are pressed.
+  - `mmsg dispatch setlayout,<name>` — verify the compositor accepts the layout dispatch directly (`{"success":true}`).
+
 ## Dispatchers List
 
 ### Window Management

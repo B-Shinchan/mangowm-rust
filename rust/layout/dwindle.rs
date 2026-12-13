@@ -233,6 +233,40 @@ impl DwindleNode {
             }
         }
     }
+
+    /// Computes `target_id`'s rectangle inside `area` without mutating cached split containers.
+    fn preview_leaf_rect(
+        &self,
+        target_id: u64,
+        area: Rectangle<i32, Logical>,
+        gap_h: i32,
+        gap_v: i32,
+    ) -> Option<Rectangle<i32, Logical>> {
+        match self {
+            Self::Leaf(leaf) => (leaf.client_id == target_id).then(|| {
+                Rectangle::new(
+                    area.loc,
+                    Size::from((area.size.w.max(1), area.size.h.max(1))),
+                )
+            }),
+            Self::Split(split) => {
+                let split_h = if !split.split_locked && split.container.size == Size::from((0, 0)) {
+                    area.size.w >= area.size.h
+                } else {
+                    split.split_h
+                };
+                let (first_area, second_area) = split_box(area, split_h, split.ratio, gap_h, gap_v);
+                split
+                    .first
+                    .preview_leaf_rect(target_id, first_area, gap_h, gap_v)
+                    .or_else(|| {
+                        split
+                            .second
+                            .preview_leaf_rect(target_id, second_area, gap_h, gap_v)
+                    })
+            }
+        }
+    }
 }
 
 /// Persistent per-(output, tag) binary split tree implementing Mango's `dwindle` layout (`src/layout/dwindle.c`).
@@ -310,16 +344,27 @@ impl DwindleTree {
         let ratio = cfg.dwindle_split_ratio;
         for &(vis_id, _) in visible {
             if !self.contains(vis_id) {
-                let focus_geom = focus_anchor.and_then(|anchor| {
-                    visible
-                        .iter()
-                        .find(|(id, _)| *id == anchor)
-                        .map(|(_, rect)| *rect)
-                });
+                let target_id = focus_anchor
+                    .filter(|id| self.contains(*id))
+                    .or_else(|| self.first_leaf_id());
+                let focus_geom = target_id
+                    .and_then(|target| {
+                        visible
+                            .iter()
+                            .find(|(id, _)| *id == target)
+                            .map(|(_, rect)| *rect)
+                            .filter(|rect| rect.size.w > 0 && rect.size.h > 0)
+                            .or_else(|| {
+                                self.root.as_ref().and_then(|root| {
+                                    root.preview_leaf_rect(target, area, gap_h, gap_v)
+                                })
+                            })
+                    })
+                    .unwrap_or_default();
                 self.insert_with_config(
                     vis_id,
-                    focus_anchor,
-                    focus_geom.unwrap_or_default(),
+                    target_id.or(focus_anchor),
+                    focus_geom,
                     cursor,
                     ratio,
                     cfg,
@@ -1509,5 +1554,418 @@ mod tests {
         assert_eq!(tree.leaf_custom_split_h(1), Some(true));
         assert!(tree.set_split_direction(1, SplitDirectionMode::Toggle));
         assert_eq!(tree.leaf_custom_split_h(1), Some(false));
+    }
+
+    #[test]
+    fn focused_leaf_fallback_and_batch_empty_geoms_preserve_target_leaf_geometry() {
+        // Case A: new client 2 arrives already focused (prev_focused=None) while existing leaf 1
+        // occupies a portrait work area and dwindle_vertical_split=2 (new above).
+        let area = Rectangle::new((10, 10).into(), (934, 1018).into());
+        let cfg_above = LayoutConfig {
+            dwindle_split_ratio: 0.5,
+            dwindle_horizontal_split: 1,
+            dwindle_vertical_split: 2,
+            ..LayoutConfig::default()
+        };
+        let mut t_portrait = DwindleTree::new();
+        let r1 = t_portrait.sync_and_arrange(
+            area,
+            5,
+            5,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            Point::default(),
+            &cfg_above,
+        );
+        let r2 = t_portrait.sync_and_arrange(
+            area,
+            5,
+            5,
+            &[(2, Rectangle::default()), (1, rect_for(&r1, 1))],
+            Some(2),
+            None,
+            Point::default(),
+            &cfg_above,
+        );
+        assert_eq!(
+            rect_for(&r2, 2),
+            Rectangle::new((10, 10).into(), (934, 507).into())
+        );
+        assert_eq!(
+            rect_for(&r2, 1),
+            Rectangle::new((10, 522).into(), (934, 506).into())
+        );
+
+        // Case B: two-leaf tree (1 left portrait 465x1018, 2 right portrait 465x1018 inside 940x1018);
+        // smart_split + cursor at (240, 260) on leaf 1 when 3 arrives focused (prev_focused=None)
+        // must evaluate smart_split against leaf 1's own box (ny dominates -> vertical split, 3 on top),
+        // not leaf 1's wider 940x1018 parent container.
+        let cfg_smart = LayoutConfig {
+            dwindle_split_ratio: 0.5,
+            dwindle_smart_split: true,
+            ..LayoutConfig::default()
+        };
+        let wide_portrait = Rectangle::new((10, 10).into(), (940, 1018).into());
+        let mut t_smart = DwindleTree::new();
+        let cfg_init = LayoutConfig {
+            dwindle_split_ratio: 0.5,
+            ..LayoutConfig::default()
+        };
+        let s1 = t_smart.sync_and_arrange(
+            wide_portrait,
+            10,
+            10,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            Point::default(),
+            &cfg_init,
+        );
+        t_smart.toggle_current_split(1); // single leaf, no-op
+        t_smart.insert(2, Some(1), 0.5, false, true, true, false);
+        let s2 = t_smart.assign(wide_portrait, 10, 10);
+        let g1 = rect_for(&s2, 1);
+        let g2 = rect_for(&s2, 2);
+        assert_eq!(g1, Rectangle::new((10, 10).into(), (465, 1018).into()));
+        assert_eq!(g2, Rectangle::new((485, 10).into(), (465, 1018).into()));
+
+        let _ = s1;
+        let s3 = t_smart.sync_and_arrange(
+            wide_portrait,
+            10,
+            10,
+            &[(3, Rectangle::default()), (1, g1), (2, g2)],
+            Some(3),
+            None,
+            Point::from((240.0, 260.0)),
+            &cfg_smart,
+        );
+        assert_eq!(
+            rect_for(&s3, 3),
+            Rectangle::new((10, 10).into(), (465, 504).into())
+        );
+        assert_eq!(
+            rect_for(&s3, 1),
+            Rectangle::new((10, 524).into(), (465, 504).into())
+        );
+        assert_eq!(rect_for(&s3, 2), g2);
+
+        // Case C: batch insert with empty (0x0) client rects on portrait work area uses assigned
+        // geometry of leaf 1 instead of defaulting 0>=0 to horizontal.
+        let mut t_batch = DwindleTree::new();
+        let rb = t_batch.sync_and_arrange(
+            area,
+            5,
+            5,
+            &[(1, Rectangle::default()), (2, Rectangle::default())],
+            Some(1),
+            None,
+            Point::default(),
+            &cfg_above,
+        );
+        assert_eq!(
+            rect_for(&rb, 2),
+            Rectangle::new((10, 10).into(), (934, 507).into())
+        );
+        assert_eq!(
+            rect_for(&rb, 1),
+            Rectangle::new((10, 522).into(), (934, 506).into())
+        );
+    }
+
+    #[test]
+    fn collapse_after_removal_swap_portrait_ratios_and_tiny_areas_match_upstream_c() {
+        // 1. Collapse after removal: preserve_split=false re-evaluates promoted unlocked split.
+        let landscape = area_1080p();
+        let cfg_default = LayoutConfig {
+            dwindle_split_ratio: 0.55,
+            ..LayoutConfig::default()
+        };
+        let mut t_collapse = DwindleTree::new();
+        let c1 = t_collapse.sync_and_arrange(
+            landscape,
+            10,
+            10,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            Point::default(),
+            &cfg_default,
+        );
+        let c2 = t_collapse.sync_and_arrange(
+            landscape,
+            10,
+            10,
+            &[(2, Rectangle::default()), (1, rect_for(&c1, 1))],
+            Some(2),
+            Some(1),
+            Point::default(),
+            &cfg_default,
+        );
+        let c3 = t_collapse.sync_and_arrange(
+            landscape,
+            10,
+            10,
+            &[
+                (3, Rectangle::default()),
+                (2, rect_for(&c2, 2)),
+                (1, rect_for(&c2, 1)),
+            ],
+            Some(3),
+            Some(2),
+            Point::default(),
+            &cfg_default,
+        );
+        assert_eq!(
+            rect_for(&c3, 1),
+            Rectangle::new((10, 10).into(), (1040, 1060).into())
+        );
+        // Remove 1 -> (2, 3) split promotes to 1900x1060 and flips horizontal (ratio stays 0.55).
+        let after_1 = t_collapse.sync_and_arrange(
+            landscape,
+            10,
+            10,
+            &[(2, rect_for(&c3, 2)), (3, rect_for(&c3, 3))],
+            Some(2),
+            None,
+            Point::default(),
+            &cfg_default,
+        );
+        assert_eq!(
+            rect_for(&after_1, 2),
+            Rectangle::new((10, 10).into(), (1040, 1060).into())
+        );
+        assert_eq!(
+            rect_for(&after_1, 3),
+            Rectangle::new((1060, 10).into(), (850, 1060).into())
+        );
+        // Remove 2 -> collapses to single leaf 3 filling area; remove 3 -> empty.
+        let after_2 = t_collapse.sync_and_arrange(
+            landscape,
+            10,
+            10,
+            &[(3, rect_for(&after_1, 3))],
+            Some(3),
+            None,
+            Point::default(),
+            &cfg_default,
+        );
+        assert_eq!(rect_for(&after_2, 3), landscape);
+        assert!(t_collapse.remove(3, &cfg_default));
+        assert!(t_collapse.is_empty());
+
+        // Locked split (via toggle_current_split) stays locked on collapse even when preserve_split=false.
+        let mut t_locked = DwindleTree::new();
+        t_locked.insert(1, None, 0.5, false, true, false, false);
+        t_locked.insert(2, Some(1), 0.5, false, true, false, false);
+        t_locked.insert(3, Some(2), 0.5, false, false, true, false);
+        let _ = t_locked.assign(landscape, 10, 10);
+        assert!(t_locked.remove(1, &cfg_default));
+        let locked_after = t_locked.assign(landscape, 10, 10);
+        assert_eq!(
+            rect_for(&locked_after, 2),
+            Rectangle::new((10, 10).into(), (1900, 525).into())
+        );
+        assert_eq!(
+            rect_for(&locked_after, 3),
+            Rectangle::new((10, 545).into(), (1900, 525).into())
+        );
+
+        // 2. Swap clients & move_next_to preserve ratios and geometry slots.
+        let box_1000 = Rectangle::new((0, 0).into(), (1000, 800).into());
+        let mut t_swap = DwindleTree::new();
+        t_swap.insert(1, None, 0.7, false, true, false, false);
+        t_swap.insert(2, Some(1), 0.7, false, true, false, false);
+        t_swap.insert(3, Some(2), 0.6, false, false, false, false);
+        let pre_swap = t_swap.assign(box_1000, 0, 0);
+        assert_eq!(
+            rect_for(&pre_swap, 1),
+            Rectangle::new((0, 0).into(), (700, 800).into())
+        );
+        assert_eq!(
+            rect_for(&pre_swap, 2),
+            Rectangle::new((700, 0).into(), (300, 480).into())
+        );
+        assert_eq!(
+            rect_for(&pre_swap, 3),
+            Rectangle::new((700, 480).into(), (300, 320).into())
+        );
+        assert!(t_swap.swap_clients(1, 3));
+        assert!(!t_swap.swap_clients(1, 1));
+        assert!(!t_swap.swap_clients(1, 999));
+        let post_swap = t_swap.assign(box_1000, 0, 0);
+        assert_eq!(rect_for(&post_swap, 3), rect_for(&pre_swap, 1));
+        assert_eq!(rect_for(&post_swap, 1), rect_for(&pre_swap, 3));
+        assert_eq!(rect_for(&post_swap, 2), rect_for(&pre_swap, 2));
+
+        // Direct sibling move_next_to swaps branches keeping ratio 0.6 on first slot.
+        assert!(t_swap.move_next_to(
+            1,
+            2,
+            rect_for(&post_swap, 2),
+            Point::from((850, 640)),
+            0.5,
+            &cfg_default,
+        ));
+        let post_move_sib = t_swap.assign(box_1000, 0, 0);
+        assert_eq!(
+            rect_for(&post_move_sib, 1),
+            Rectangle::new((700, 0).into(), (300, 480).into())
+        );
+        assert_eq!(
+            rect_for(&post_move_sib, 2),
+            Rectangle::new((700, 480).into(), (300, 320).into())
+        );
+
+        // 3. Portrait incremental 1 -> 2 -> 3 & square (w == h -> horizontal) splits.
+        let portrait = Rectangle::new((10, 10).into(), (934, 1018).into());
+        let cfg_even = LayoutConfig {
+            dwindle_split_ratio: 0.5,
+            ..LayoutConfig::default()
+        };
+        let mut t_port = DwindleTree::new();
+        let p1 = t_port.sync_and_arrange(
+            portrait,
+            5,
+            5,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            Point::default(),
+            &cfg_even,
+        );
+        assert_eq!(rect_for(&p1, 1), portrait);
+        let p2 = t_port.sync_and_arrange(
+            portrait,
+            5,
+            5,
+            &[(2, Rectangle::default()), (1, rect_for(&p1, 1))],
+            Some(2),
+            Some(1),
+            Point::default(),
+            &cfg_even,
+        );
+        assert_eq!(
+            rect_for(&p2, 1),
+            Rectangle::new((10, 10).into(), (934, 507).into())
+        );
+        assert_eq!(
+            rect_for(&p2, 2),
+            Rectangle::new((10, 522).into(), (934, 506).into())
+        );
+        let p3 = t_port.sync_and_arrange(
+            portrait,
+            5,
+            5,
+            &[
+                (3, Rectangle::default()),
+                (2, rect_for(&p2, 2)),
+                (1, rect_for(&p2, 1)),
+            ],
+            Some(3),
+            Some(2),
+            Point::default(),
+            &cfg_even,
+        );
+        assert_eq!(
+            rect_for(&p3, 1),
+            Rectangle::new((10, 10).into(), (934, 507).into())
+        );
+        assert_eq!(
+            rect_for(&p3, 2),
+            Rectangle::new((10, 522).into(), (465, 506).into())
+        );
+        assert_eq!(
+            rect_for(&p3, 3),
+            Rectangle::new((480, 522).into(), (464, 506).into())
+        );
+
+        let square = Rectangle::new((0, 0).into(), (800, 800).into());
+        let mut t_sq = DwindleTree::new();
+        t_sq.insert(1, None, 0.5, false, true, false, false);
+        t_sq.insert(2, Some(1), 0.5, false, true, false, false);
+        let sq = t_sq.assign(square, 0, 0);
+        assert_eq!(
+            rect_for(&sq, 1),
+            Rectangle::new((0, 0).into(), (400, 800).into())
+        );
+        assert_eq!(
+            rect_for(&sq, 2),
+            Rectangle::new((400, 0).into(), (400, 800).into())
+        );
+
+        // 4. Split ratios with odd gaps & clamping bounds (0.05..0.95).
+        let mut t_ratio = DwindleTree::new();
+        t_ratio.insert(1, None, 0.35, false, true, false, false);
+        t_ratio.insert(2, Some(1), 0.35, false, true, false, false);
+        t_ratio.insert(3, Some(2), 0.35, false, false, false, false);
+        let rr = t_ratio.assign(box_1000, 5, 7);
+        assert_eq!(
+            rect_for(&rr, 1),
+            Rectangle::new((0, 0).into(), (348, 800).into())
+        );
+        assert_eq!(
+            rect_for(&rr, 2),
+            Rectangle::new((353, 0).into(), (647, 277).into())
+        );
+        assert_eq!(
+            rect_for(&rr, 3),
+            Rectangle::new((353, 284).into(), (647, 516).into())
+        );
+        assert!(t_ratio.resize_step(1, -2000, 0));
+        let r_min = t_ratio.assign(Rectangle::new((0, 0).into(), (1000, 800).into()), 10, 10);
+        assert_eq!(rect_for(&r_min, 1).size.w, 45);
+        assert!(t_ratio.resize_step(1, 2000, 0));
+        let r_max = t_ratio.assign(Rectangle::new((0, 0).into(), (1000, 800).into()), 10, 10);
+        assert_eq!(rect_for(&r_max, 1).size.w, 945);
+
+        // 5. Tiny work areas: exact C split at span == gap + 2, 1px wide portrait split, and
+        // bounded containment when span < gap + 2 or span == 1.
+        let mut t_tiny = DwindleTree::new();
+        t_tiny.insert(1, None, 0.5, false, true, false, false);
+        t_tiny.insert(2, Some(1), 0.5, false, true, false, false);
+        let exact_12 = t_tiny.assign(Rectangle::new((0, 0).into(), (12, 12).into()), 10, 10);
+        assert_eq!(
+            rect_for(&exact_12, 1),
+            Rectangle::new((0, 0).into(), (1, 12).into())
+        );
+        assert_eq!(
+            rect_for(&exact_12, 2),
+            Rectangle::new((11, 0).into(), (1, 12).into())
+        );
+
+        let mut t_1x10 = DwindleTree::new();
+        t_1x10.insert(1, None, 0.5, false, true, false, false);
+        t_1x10.insert(2, Some(1), 0.5, false, false, false, false);
+        let thin = t_1x10.assign(Rectangle::new((0, 0).into(), (1, 10).into()), 0, 0);
+        assert_eq!(
+            rect_for(&thin, 1),
+            Rectangle::new((0, 0).into(), (1, 5).into())
+        );
+        assert_eq!(
+            rect_for(&thin, 2),
+            Rectangle::new((0, 5).into(), (1, 5).into())
+        );
+
+        let bounded_8 = t_tiny.assign(Rectangle::new((0, 0).into(), (8, 8).into()), 10, 10);
+        assert_eq!(
+            rect_for(&bounded_8, 1),
+            Rectangle::new((0, 0).into(), (4, 8).into())
+        );
+        assert_eq!(
+            rect_for(&bounded_8, 2),
+            Rectangle::new((4, 0).into(), (4, 8).into())
+        );
+
+        let bounded_1 = t_tiny.assign(Rectangle::new((0, 0).into(), (1, 1).into()), 0, 0);
+        assert_eq!(
+            rect_for(&bounded_1, 1),
+            Rectangle::new((0, 0).into(), (1, 1).into())
+        );
+        assert_eq!(
+            rect_for(&bounded_1, 2),
+            Rectangle::new((0, 0).into(), (1, 1).into())
+        );
     }
 }

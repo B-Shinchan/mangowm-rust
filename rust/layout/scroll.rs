@@ -214,7 +214,17 @@ impl ScrollerState {
             return false;
         };
         if s1 == s2 {
-            self.stacks[s1].swap(m1, m2);
+            if m1 != m2 {
+                let (lo, hi) = (m1.min(m2), m1.max(m2));
+                let (left, right) = self.stacks[s1].split_at_mut(hi);
+                // Match `scroller_swap_nodes_in_same_stack` (`scroll.c:1043-1055`): keep column
+                // proportion and cross-axis slot weights pinned to their positions in the stack.
+                std::mem::swap(&mut left[lo].client_id, &mut right[0].client_id);
+                std::mem::swap(
+                    &mut left[lo].proportion_single,
+                    &mut right[0].proportion_single,
+                );
+            }
         } else {
             self.stacks.swap(s1, s2);
         }
@@ -989,5 +999,437 @@ mod tests {
         );
         let cg2 = rect_for(&centered, 2);
         assert_eq!(cg2.loc.x, (bounds.size.w - cg2.size.w) / 2);
+    }
+
+    #[test]
+    fn horizontal_and_vertical_focus_at_both_edges_and_overspread_match_c() {
+        let cfg = LayoutConfig {
+            scroller_structs: 20,
+            scroller_default_proportion: 0.6,
+            scroller_focus_center: false,
+            scroller_prefer_center: false,
+            scroller_prefer_overspread: false,
+            gap_outer_horizontal: 10,
+            gap_outer_vertical: 10,
+            gap_inner_horizontal: 5,
+            gap_inner_vertical: 5,
+            ..LayoutConfig::default()
+        };
+        let defaults = TagScrollerDefaults::from(&cfg);
+
+        // Horizontal: workarea=(0, 30, 1280, 770) (e.g. top bar), max_main=1280-40-5=1235, w=741.
+        let h_work = Rectangle::new((0, 30).into(), (1280, 770).into());
+        let h_mon = Rectangle::new((0, 0).into(), (1280, 800).into());
+        let mut h = ScrollerState::new();
+        let mut r = h.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            h_work,
+            h_mon,
+            &[
+                (1, Rectangle::default()),
+                (2, Rectangle::default()),
+                (3, Rectangle::default()),
+            ],
+            Some(1),
+            None,
+            &cfg,
+            defaults,
+        );
+        // Focus at start edge (1): x1=20, x2=766, x3=1512, y=40, h=750.
+        assert_eq!(
+            rect_for(&r, 1),
+            Rectangle::new((20, 40).into(), (741, 750).into())
+        );
+        assert_eq!(
+            rect_for(&r, 2),
+            Rectangle::new((766, 40).into(), (741, 750).into())
+        );
+        assert_eq!(
+            rect_for(&r, 3),
+            Rectangle::new((1512, 40).into(), (741, 750).into())
+        );
+
+        // Focus moves right onto clipped 2 (x2=766 > midpoint 640): aligns to right edge (519).
+        r = h.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            h_work,
+            h_mon,
+            &[
+                (1, rect_for(&r, 1)),
+                (2, rect_for(&r, 2)),
+                (3, rect_for(&r, 3)),
+            ],
+            Some(2),
+            Some(1),
+            &cfg,
+            defaults,
+        );
+        assert_eq!(
+            rect_for(&r, 2),
+            Rectangle::new((519, 40).into(), (741, 750).into())
+        );
+        assert_eq!(rect_for(&r, 1).loc.x, -227);
+        assert_eq!(rect_for(&r, 3).loc.x, 1265);
+
+        // Focus moves right onto offscreen 3 (x3=1265 > 640): aligns to right edge (519).
+        r = h.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            h_work,
+            h_mon,
+            &[
+                (1, rect_for(&r, 1)),
+                (2, rect_for(&r, 2)),
+                (3, rect_for(&r, 3)),
+            ],
+            Some(3),
+            Some(2),
+            &cfg,
+            defaults,
+        );
+        assert_eq!(
+            rect_for(&r, 3),
+            Rectangle::new((519, 40).into(), (741, 750).into())
+        );
+        assert_eq!(rect_for(&r, 2).loc.x, -227);
+        assert_eq!(rect_for(&r, 1).loc.x, -973);
+
+        // Focus moves left onto offscreen 2 (x2=-227 <= 640): aligns to left edge (20).
+        r = h.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            h_work,
+            h_mon,
+            &[
+                (1, rect_for(&r, 1)),
+                (2, rect_for(&r, 2)),
+                (3, rect_for(&r, 3)),
+            ],
+            Some(2),
+            Some(3),
+            &cfg,
+            defaults,
+        );
+        assert_eq!(
+            rect_for(&r, 2),
+            Rectangle::new((20, 40).into(), (741, 750).into())
+        );
+        assert_eq!(rect_for(&r, 1).loc.x, -726);
+        assert_eq!(rect_for(&r, 3).loc.x, 766);
+
+        // Vertical mirrors edges with workarea y=30, h=770 -> max_main=725, item_h=435,
+        // top edge=50, bottom edge=30+770-435-20=345, x=10, w=1260.
+        let mut v = ScrollerState::new();
+        let mut vr = v.sync_and_arrange(
+            ScrollOrientation::Vertical,
+            h_work,
+            h_mon,
+            &[
+                (10, Rectangle::default()),
+                (11, Rectangle::default()),
+                (12, Rectangle::default()),
+            ],
+            Some(10),
+            None,
+            &cfg,
+            defaults,
+        );
+        assert_eq!(
+            rect_for(&vr, 10),
+            Rectangle::new((10, 50).into(), (1260, 435).into())
+        );
+        assert_eq!(
+            rect_for(&vr, 11),
+            Rectangle::new((10, 490).into(), (1260, 435).into())
+        );
+        assert_eq!(
+            rect_for(&vr, 12),
+            Rectangle::new((10, 930).into(), (1260, 435).into())
+        );
+
+        // Focus 11 (y=490 > midpoint 30+385=415): snaps to bottom edge y=345.
+        vr = v.sync_and_arrange(
+            ScrollOrientation::Vertical,
+            h_work,
+            h_mon,
+            &[
+                (10, rect_for(&vr, 10)),
+                (11, rect_for(&vr, 11)),
+                (12, rect_for(&vr, 12)),
+            ],
+            Some(11),
+            Some(10),
+            &cfg,
+            defaults,
+        );
+        assert_eq!(
+            rect_for(&vr, 11),
+            Rectangle::new((10, 345).into(), (1260, 435).into())
+        );
+        assert_eq!(rect_for(&vr, 10).loc.y, -95);
+        assert_eq!(rect_for(&vr, 12).loc.y, 785);
+
+        // Overspread at start & tail when adj_prop + focus_prop >= 1.0 (even if focus itself fits).
+        let cfg_over = LayoutConfig {
+            scroller_prefer_overspread: true,
+            ..cfg.clone()
+        };
+        let r_tail_over = h.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            h_work,
+            h_mon,
+            &[
+                (1, rect_for(&r, 1)),
+                (2, rect_for(&r, 2)),
+                (3, Rectangle::new((400, 40).into(), (741, 750).into())),
+            ],
+            Some(3),
+            Some(2),
+            &cfg_over,
+            defaults,
+        );
+        assert_eq!(rect_for(&r_tail_over, 3).loc.x, 519);
+
+        let v_start_over = v.sync_and_arrange(
+            ScrollOrientation::Vertical,
+            h_work,
+            h_mon,
+            &[
+                (10, Rectangle::new((10, 200).into(), (1260, 435).into())),
+                (11, rect_for(&vr, 11)),
+                (12, rect_for(&vr, 12)),
+            ],
+            Some(10),
+            Some(11),
+            &cfg_over,
+            defaults,
+        );
+        assert_eq!(rect_for(&v_start_over, 10).loc.y, 50);
+    }
+
+    #[test]
+    fn single_proportions_stack_order_swaps_and_focused_head_removal_match_c() {
+        // 1. Single proportions with smart_gaps & ignore_proportion_single=false/true.
+        let bounds = Rectangle::new((0, 0).into(), (1280, 800).into());
+        let cfg_single = LayoutConfig {
+            scroller_structs: 20,
+            scroller_default_proportion: 0.6,
+            scroller_default_proportion_single: 0.8,
+            scroller_ignore_proportion_single: false,
+            smart_gaps: false,
+            gap_outer_horizontal: 10,
+            gap_outer_vertical: 10,
+            gap_inner_horizontal: 5,
+            gap_inner_vertical: 5,
+            ..LayoutConfig::default()
+        };
+        let mut s_single = ScrollerState::new();
+        let d_false = TagScrollerDefaults::from(&cfg_single);
+        let out_false = s_single.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            &cfg_single,
+            d_false,
+        );
+        // (1280 - 2*10) * 0.8 = 1008, centered x = (1280 - 1008)/2 = 136.
+        assert_eq!(
+            rect_for(&out_false, 1),
+            Rectangle::new((136, 10).into(), (1008, 780).into())
+        );
+        assert!(!s_single.set_proportion(1, 0.5, false));
+        assert!(!s_single.switch_proportion_preset(1, &[0.5, 0.9], false));
+        assert!(!s_single.resize_step(
+            1,
+            ScrollOrientation::Horizontal,
+            rect_for(&out_false, 1),
+            100,
+            0,
+            false
+        ));
+
+        let cfg_smart = LayoutConfig {
+            smart_gaps: true,
+            ..cfg_single.clone()
+        };
+        let out_smart = s_single.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            &cfg_smart,
+            d_false,
+        );
+        // smart_gaps removes outer_main/outer_cross: 1280 * 0.8 = 1024, x = 128, y = 0, h = 800.
+        assert_eq!(
+            rect_for(&out_smart, 1),
+            Rectangle::new((128, 0).into(), (1024, 800).into())
+        );
+
+        let d_ignore = TagScrollerDefaults {
+            ignore_proportion_single: true,
+            ..d_false
+        };
+        assert!(s_single.set_proportion(1, 0.5, true));
+        let out_ignored = s_single.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, Rectangle::default())],
+            Some(1),
+            None,
+            &cfg_single,
+            d_ignore,
+        );
+        // max_main = 1280 - 40 - 5 = 1235, w = floor(1235 * 0.5) = 617, x = (1280 - 617)/2 = 331.
+        assert_eq!(
+            rect_for(&out_ignored, 1),
+            Rectangle::new((331, 10).into(), (617, 780).into())
+        );
+
+        // 2. Stack order & same-stack swap preserving column proportion & slot weights (scroll.c:1043-1055).
+        let mut st = ScrollerState::new();
+        let cfg_multi = LayoutConfig {
+            scroller_default_proportion: 0.4,
+            scroller_default_proportion_single: 0.8,
+            scroller_ignore_proportion_single: false,
+            scroller_structs: 20,
+            gap_outer_horizontal: 10,
+            gap_outer_vertical: 10,
+            gap_inner_horizontal: 5,
+            gap_inner_vertical: 5,
+            ..LayoutConfig::default()
+        };
+        let dm = TagScrollerDefaults::from(&cfg_multi);
+        let _ = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, Rectangle::default()), (2, Rectangle::default())],
+            Some(1),
+            None,
+            &cfg_multi,
+            dm,
+        );
+        // Insert 3 while 1 is focused -> [1, 3, 2].
+        let _ = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[
+                (1, Rectangle::default()),
+                (2, Rectangle::default()),
+                (3, Rectangle::default()),
+            ],
+            Some(1),
+            None,
+            &cfg_multi,
+            dm,
+        );
+        assert_eq!(st.strip_order(), vec![1, 3, 2]);
+        assert!(st.set_proportion(1, 0.7, false));
+        // Wrong-axis stack direction is rejected; merging 3 left onto 1 stacks [1, 3].
+        assert!(!st.stack_in_direction(3, ScrollOrientation::Horizontal, StackDirection::Up));
+        assert!(st.stack_in_direction(3, ScrollOrientation::Horizontal, StackDirection::Left));
+        assert_eq!(st.stacks.len(), 2);
+        assert_eq!(st.stack_head_id(3), Some(1));
+
+        let stacked = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[
+                (1, Rectangle::default()),
+                (3, Rectangle::default()),
+                (2, Rectangle::default()),
+            ],
+            Some(1),
+            None,
+            &cfg_multi,
+            dm,
+        );
+        let g1 = rect_for(&stacked, 1);
+        let g3 = rect_for(&stacked, 3);
+        assert_eq!(g1.size.w, 864); // floor(1235 * 0.7) = 864
+        // Grow top member 1 vertically using resize_step -> 1 becomes taller than 3.
+        assert!(st.resize_step(1, ScrollOrientation::Horizontal, g1, 0, 100, false));
+        let weighted = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, g1), (3, g3), (2, rect_for(&stacked, 2))],
+            Some(1),
+            None,
+            &cfg_multi,
+            dm,
+        );
+        let w1_h = rect_for(&weighted, 1).size.h;
+        let w3_h = rect_for(&weighted, 3).size.h;
+        assert!(w1_h > w3_h);
+
+        // Same-stack swap(1, 3) moves 3 to top head slot and 1 to bottom slot, while keeping
+        // column proportion=0.7 (width=864) and top/bottom slot heights (w1_h / w3_h)!
+        assert!(st.swap_clients(1, 3));
+        assert_eq!(st.stack_head_id(1), Some(3));
+        assert_eq!(st.strip_order(), vec![3, 1, 2]);
+        let after_same_swap = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[
+                (1, rect_for(&weighted, 1)),
+                (3, rect_for(&weighted, 3)),
+                (2, rect_for(&weighted, 2)),
+            ],
+            Some(3),
+            None,
+            &cfg_multi,
+            dm,
+        );
+        assert_eq!(rect_for(&after_same_swap, 3).size.w, 864);
+        assert_eq!(rect_for(&after_same_swap, 3).size.h, w1_h);
+        assert_eq!(rect_for(&after_same_swap, 1).size.h, w3_h);
+
+        // Cross-stack swap between non-head member 1 and column 2 swaps columns: [[2], [3, 1]].
+        assert!(st.swap_clients(1, 2));
+        assert_eq!(st.strip_order(), vec![2, 3, 1]);
+        assert_eq!(st.stack_head_id(1), Some(3));
+
+        // 3. Removal of focused head 3 promotes 1 to head of its column using 1's own proportion (0.4),
+        // matching `scroller_node_remove` (`scroll.c:80-95`).
+        let after_head_remove = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[
+                (2, rect_for(&after_same_swap, 2)),
+                (1, rect_for(&after_same_swap, 1)),
+            ],
+            Some(1),
+            Some(3),
+            &cfg_multi,
+            dm,
+        );
+        assert_eq!(st.strip_order(), vec![2, 1]);
+        assert_eq!(rect_for(&after_head_remove, 1).size.w, 494); // floor(1235 * 0.4) = 494
+
+        // Removal of remaining multi-head 2 collapses to single client 1 using single_proportion=0.8.
+        let after_collapse = st.sync_and_arrange(
+            ScrollOrientation::Horizontal,
+            bounds,
+            bounds,
+            &[(1, rect_for(&after_head_remove, 1))],
+            None,
+            Some(2),
+            &cfg_multi,
+            dm,
+        );
+        assert_eq!(
+            rect_for(&after_collapse, 1),
+            Rectangle::new((136, 10).into(), (1008, 780).into())
+        );
     }
 }

@@ -10,6 +10,7 @@ use smithay::{
 };
 
 pub(super) mod focus;
+pub(super) mod motion;
 pub(crate) mod rounded;
 
 pub(crate) fn opening_alpha(
@@ -142,28 +143,19 @@ impl Desktop {
         let view = self.view_for(&name);
         let tag = view.first();
         let monocle = self.layout_for(&name, tag) == Layout::Monocle;
-        let mut visible = 0;
-        let mut tiled = 0;
-        let mut ordinary_tiled = 0;
-        if cfg.no_border_when_single || cfg.no_radius_when_single {
-            for e in self.mapped_windows().filter(|e| {
-                !e.minimized()
-                    && e.output_name.as_deref() == Some(name.as_str())
-                    && view.intersects(e.tags)
-            }) {
-                visible += 1;
-                if !e.floating {
-                    tiled += 1;
-                    if e.presentation == Presentation::Tiled {
-                        ordinary_tiled += 1;
-                    }
-                }
-            }
-        }
-        let hide_border = !self.output_states.render_borders_for(&name, tag)
-            || (cfg.no_border_when_single && visible == 1);
-        let hide_tiled_border =
-            (cfg.no_border_when_single && tiled == 1) || (cfg.monocle_no_border && monocle);
+        let hide_single_radius = cfg.no_radius_when_single
+            && self
+                .mapped_windows()
+                .filter(|e| {
+                    !e.minimized()
+                        && e.output_name.as_deref() == Some(name.as_str())
+                        && view.intersects(e.tags)
+                        && !e.floating
+                        && e.presentation == Presentation::Tiled
+                })
+                .take(2)
+                .count()
+                == 1;
         let focused = self.focused();
         let now = std::time::Instant::now();
         for window in self.space.elements().rev() {
@@ -180,8 +172,13 @@ impl Desktop {
             let Some(location) = self.space.element_location(window) else {
                 continue;
             };
-            let origin = location - bounds.loc;
+            *animating |= entry.motion.advance(now, cfg);
             let geometry = window.geometry();
+            let displayed = entry
+                .motion
+                .geometry(Rectangle::new(location, geometry.size));
+            let origin = displayed.loc - bounds.loc;
+            let resizing = displayed.size != geometry.size;
             let active = focused == Some(window);
             let (weight, running) = if entry.no_animation {
                 (f32::from(active), false)
@@ -225,14 +222,16 @@ impl Desktop {
                 };
             let radius = if entry.presentation == Presentation::Fullscreen
                 || entry.no_radius
-                || (cfg.no_radius_when_single && ordinary_tiled == 1)
+                || (hide_single_radius
+                    && !entry.floating
+                    && entry.presentation == Presentation::Tiled)
                 || (cfg.monocle_no_radius && monocle && !entry.floating)
             {
                 0
             } else {
                 cfg.border_radius
             };
-            let rect = Rectangle::new(origin, geometry.size);
+            let rect = Rectangle::new(origin, displayed.size);
             let mask = Mask::new(
                 rect.to_physical_precise_round(scale),
                 (radius as f64 * scale).round() as i32,
@@ -250,7 +249,7 @@ impl Desktop {
                 if tint.a > 0. {
                     elements.push(clip(solid(
                         &mut solids[4],
-                        Rectangle::from_size(geometry.size),
+                        Rectangle::from_size(displayed.size),
                         tint,
                     )));
                 }
@@ -263,7 +262,7 @@ impl Desktop {
             );
             // Popup trees have their own geometry and must extend past the parent.
             let mut tree = Vec::new();
-            if radius > 0
+            if (radius > 0 || resizing)
                 && let Some(root) =
                     KeyboardFocus::from_window(window).and_then(|focus| focus.surface())
             {
@@ -280,19 +279,17 @@ impl Desktop {
             for surface in surfaces {
                 let is_client = tree.contains(surface.id());
                 let element = SpaceRenderElements::Surface(surface);
-                elements.push(if is_client {
+                elements.push(if is_client && resizing {
+                    let src =
+                        Rectangle::new(origin, geometry.size).to_physical_precise_round(scale);
+                    Rounded::resized(element, src, mask, scale)
+                } else if is_client {
                     clip(element)
                 } else {
                     Rounded::plain(element)
                 });
             }
-            if !hide_border
-                && (entry.floating || !hide_tiled_border)
-                && !entry.no_border
-                && !entry.allow_csd
-                && entry.presentation != Presentation::Fullscreen
-                && cfg.border_px > 0
-            {
+            if entry.border_width > 0 {
                 let color = if entry.urgent {
                     cfg.urgent_color
                 } else if entry.presentation == Presentation::Maximized {
@@ -303,16 +300,17 @@ impl Desktop {
                     tint_between(cfg.border_color, cfg.focus_color, weight)
                 };
                 if radius > 0 {
-                    let outer = expand_rect(Rectangle::from_size(geometry.size), cfg.border_px);
+                    let outer =
+                        expand_rect(Rectangle::from_size(displayed.size), entry.border_width);
                     let border = solid(&mut solids[0], outer, color);
                     let mask = Mask::new(
                         border.geometry(scale.into()),
-                        ((radius + cfg.border_px) as f64 * scale).round() as i32,
-                        (cfg.border_px as f64 * scale).round().max(1.0) as i32,
+                        ((radius + entry.border_width) as f64 * scale).round() as i32,
+                        (entry.border_width as f64 * scale).round().max(1.0) as i32,
                     );
                     elements.push(Rounded::clipped(border, mask, scale));
                 } else {
-                    for (rect, buf) in edges(geometry.size, cfg.border_px)
+                    for (rect, buf) in edges(displayed.size, entry.border_width)
                         .into_iter()
                         .zip(solids.iter_mut())
                     {
@@ -326,7 +324,7 @@ impl Desktop {
                 && (!cfg.shadow_only_floating || entry.floating)
             {
                 for ((rect, color), buf) in shadow_layer_rects(
-                    Rectangle::from_size(geometry.size),
+                    Rectangle::from_size(displayed.size),
                     cfg.shadows_size,
                     cfg.shadows_blur,
                     cfg.shadows_position_x,

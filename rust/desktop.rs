@@ -95,9 +95,12 @@ pub(crate) struct ClientWindow {
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
     opening: std::cell::Cell<Option<std::time::Instant>>,
+    motion: scene::motion::Motion,
     focus_transition: std::cell::Cell<Option<scene::focus::Transition>>,
     effects: std::cell::RefCell<[smithay::backend::renderer::element::solid::SolidColorBuffer; 9]>,
     no_border: bool,
+    border_width: i32,
+    content_geometry: Rectangle<i32, Logical>,
     no_animation: bool,
     no_fade_in: bool,
     no_radius: bool,
@@ -392,9 +395,12 @@ impl Desktop {
             scratchpad: None,
             urgent: false,
             opening: Default::default(),
+            motion: Default::default(),
             focus_transition: Default::default(),
             effects: Default::default(),
             no_border: false,
+            border_width: 0,
+            content_geometry: Rectangle::default(),
             no_animation: false,
             no_fade_in: false,
             no_radius: false,
@@ -527,6 +533,7 @@ impl Desktop {
         entry.no_fade_in = false;
         entry.no_radius = false;
         entry.no_shadow = false;
+        entry.motion.reset();
         entry.focus_transition.set(None);
         let cfg = &self.config.layout;
         entry.opening.set(
@@ -1184,6 +1191,7 @@ impl Desktop {
         let state = self.active_state_mut();
         let idx = state.view.first();
         state.render_borders[idx] = !state.render_borders[idx];
+        self.relayout();
     }
 
     pub(crate) fn switch_keyboard_layout(&mut self, index: u32) {
@@ -2152,8 +2160,29 @@ impl Desktop {
         }
         panel(LayerPass::Above)
             .or_else(|| {
-                let (window, location) = self.space.element_under(point)?;
-                window_target(window, location)
+                if !self.windows.iter().any(|entry| entry.motion.active()) {
+                    let (window, location) = self.space.element_under(point)?;
+                    return window_target(window, location);
+                }
+                self.space.elements().rev().find_map(|window| {
+                    let target = self.space.element_location(window)?;
+                    let entry = self.windows.iter().find(|entry| &entry.window == window)?;
+                    let geometry = window.geometry();
+                    if !entry.motion.active() {
+                        return window_target(window, target - geometry.loc);
+                    }
+                    let shown = entry.motion.geometry(entry.content_geometry);
+                    let local = point - shown.loc.to_f64();
+                    let mapped = Point::from((
+                        local.x * f64::from(geometry.size.w) / f64::from(shown.size.w.max(1)),
+                        local.y * f64::from(geometry.size.h) / f64::from(shown.size.h.max(1)),
+                    )) + geometry.loc.to_f64();
+                    let (surface, offset) = window.surface_under(mapped, WindowSurfaceType::ALL)?;
+                    Some(PointerTarget {
+                        surface: (surface, point - mapped + offset.to_f64()),
+                        focus: PointerFocus::Window(window.clone()),
+                    })
+                })
             })
             .or_else(|| panel(LayerPass::Below))
     }

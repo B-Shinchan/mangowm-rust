@@ -89,6 +89,9 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
             animation_curve_opacity_fade_in: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
             ]),
+            animation_curve_move: crate::config::preset::AnimationCurve::Bezier([
+                0.46, 1., 0.29, 1.
+            ]),
             animation_curve_focus: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
             ]),

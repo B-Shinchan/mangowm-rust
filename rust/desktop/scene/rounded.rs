@@ -82,10 +82,39 @@ impl Mask {
     }
 }
 
+fn resized_rect(rect: Rect, source: Rect, target: Rect) -> Rect {
+    let axis = |pos, len, origin, extent: i32, dest, size| {
+        let map = |p: i32| {
+            ((f64::from(p) - f64::from(origin)) * f64::from(size) / f64::from(extent.max(1)))
+                .round() as i32
+        };
+        let start = map(pos);
+        (dest + start, (map(pos + len) - start).max(1))
+    };
+    let (x, w) = axis(
+        rect.loc.x,
+        rect.size.w,
+        source.loc.x,
+        source.size.w,
+        target.loc.x,
+        target.size.w,
+    );
+    let (y, h) = axis(
+        rect.loc.y,
+        rect.size.h,
+        source.loc.y,
+        source.size.h,
+        target.loc.y,
+        target.size.h,
+    );
+    Rectangle::new((x, y).into(), (w, h).into())
+}
+
 #[derive(Debug)]
 pub(crate) struct Rounded<E> {
     element: E,
     mask: Option<Mask>,
+    destination: Option<Rect>,
 }
 
 impl<E: Element> Rounded<E> {
@@ -93,6 +122,7 @@ impl<E: Element> Rounded<E> {
         Self {
             element,
             mask: None,
+            destination: None,
         }
     }
     pub(super) fn clipped(element: E, mut mask: Mask, scale: f64) -> Self {
@@ -100,6 +130,20 @@ impl<E: Element> Rounded<E> {
         Self {
             element,
             mask: Some(mask),
+            destination: None,
+        }
+    }
+
+    // Scale each subsurface about the same window origin. Round both edges
+    // independently so adjacent surfaces continue to share their seam.
+    pub(super) fn resized(element: E, source: Rect, mut mask: Mask, scale: f64) -> Self {
+        let rect = element.geometry(scale.into());
+        let destination = resized_rect(rect, source, mask.bounds);
+        mask.bounds.loc -= destination.loc;
+        Self {
+            element,
+            mask: Some(mask),
+            destination: Some(destination),
         }
     }
 
@@ -136,7 +180,8 @@ impl<E: Element> Element for Rounded<E> {
         self.element.transform()
     }
     fn geometry(&self, scale: Scale<f64>) -> Rect {
-        self.element.geometry(scale)
+        self.destination
+            .unwrap_or_else(|| self.element.geometry(scale))
     }
     fn alpha(&self) -> f32 {
         self.element.alpha()
@@ -149,10 +194,16 @@ impl<E: Element> Element for Rounded<E> {
         scale: Scale<f64>,
         commit: Option<CommitCounter>,
     ) -> DamageSet<i32, Physical> {
+        if let Some(dst) = self.destination {
+            return std::iter::once(Rectangle::from_size(dst.size)).collect();
+        }
         self.element
             .damage_since(scale, commit.map(|c| self.translate(c)))
     }
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.destination.is_some() {
+            return OpaqueRegions::default();
+        }
         let Some(mask) = self.mask else {
             return self.element.opaque_regions(scale);
         };
@@ -206,6 +257,18 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adjacent_subsurfaces_keep_shared_edges_when_scaled() {
+        let src = Rect::new((-20, 8).into(), (303, 100).into());
+        let dst = Rect::new((17, -11).into(), (137, 97).into());
+        let left = resized_rect(Rect::new(src.loc, (151, 100).into()), src, dst);
+        let right = resized_rect(Rect::new((131, 8).into(), (152, 100).into()), src, dst);
+        assert_eq!(left.loc, dst.loc);
+        assert_eq!(left.loc.x + left.size.w, right.loc.x);
+        assert_eq!(right.loc.x + right.size.w, dst.loc.x + dst.size.w);
+        assert_eq!(left.size.h, dst.size.h);
+    }
 
     fn covered(rects: &[Rect], x: i32, y: i32) -> usize {
         rects.iter().filter(|r| r.contains((x, y))).count()

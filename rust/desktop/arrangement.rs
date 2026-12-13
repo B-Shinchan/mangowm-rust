@@ -9,8 +9,26 @@ use crate::{
     window_state::{DragOperation, Presentation, constrain_floating_location},
 };
 
+// Layout slots are outer rectangles. Reserve the effective border before
+// configuring the client, keeping at least one content pixel on either axis.
+fn inset_slot(slot: Rectangle<i32, Logical>, requested: i32) -> (Rectangle<i32, Logical>, i32) {
+    let border = requested
+        .max(0)
+        .min((slot.size.w.min(slot.size.h).max(1) - 1) / 2);
+    let content = Rectangle::new(
+        slot.loc + Point::from((border, border)),
+        (
+            (slot.size.w.max(1) - 2 * border),
+            (slot.size.h.max(1) - 2 * border),
+        )
+            .into(),
+    );
+    (content, border)
+}
+
 impl Desktop {
     pub(super) fn arrange_windows(&mut self, keep_panel_focus: bool) {
+        let now = std::time::Instant::now();
         let layers = &mut self.layers;
         let mapped_outputs: Vec<_> = self
             .space
@@ -212,11 +230,19 @@ impl Desktop {
                     entry.tiled_geometry = Rectangle::new(tile.loc + bounds.loc, tile.size);
                 }
             }
+            let borders = self.output_states.render_borders_for(&out_name, tag_index)
+                && !(layout_config.no_border_when_single && visible.len() == 1);
+            let tiled_borders = !(layout_config.no_border_when_single && tiled_entries.len() == 1
+                || layout_config.monocle_no_border && layout == Layout::Monocle);
             for entry in self
                 .windows
                 .iter_mut()
                 .filter(|entry| visible.contains(&entry.window))
             {
+                let previous = self
+                    .space
+                    .element_location(&entry.window)
+                    .map(|loc| Rectangle::new(loc, entry.content_geometry.size));
                 entry.geometry = entry
                     .presentation
                     .geometry(output_bounds, bounds, layout, &layout_config)
@@ -246,9 +272,26 @@ impl Desktop {
                         (Presentation::Tiled, true) => 2,
                         (Presentation::Tiled, false) => 0,
                     });
+                let border = if borders
+                    && (entry.floating || tiled_borders)
+                    && !entry.no_border
+                    && !entry.allow_csd
+                    && entry.presentation != Presentation::Fullscreen
+                {
+                    layout_config.border_px
+                } else {
+                    0
+                };
+                // Floating geometry already describes the requested client size.
+                (entry.content_geometry, entry.border_width) =
+                    if entry.floating && entry.presentation == Presentation::Tiled {
+                        (entry.geometry, border)
+                    } else {
+                        inset_slot(entry.geometry, border)
+                    };
                 if let Some(toplevel) = entry.window.toplevel() {
                     toplevel.with_pending_state(|pending| {
-                        pending.size = Some(entry.geometry.size);
+                        pending.size = Some(entry.content_geometry.size);
                         entry.presentation.apply(pending, entry.floating);
                     });
                 }
@@ -262,8 +305,8 @@ impl Desktop {
                         let _ =
                             surface.set_maximized(entry.presentation == Presentation::Maximized);
                     }
-                    if surface.geometry() != entry.geometry
-                        && let Err(error) = surface.configure(entry.geometry)
+                    if surface.geometry() != entry.content_geometry
+                        && let Err(error) = surface.configure(entry.content_geometry)
                     {
                         tracing::debug!(%error, "could not configure an X11 window");
                     }
@@ -271,8 +314,21 @@ impl Desktop {
                 let position = if entry.presentation == Presentation::Fullscreen {
                     fullscreen_location(&entry.window, entry.geometry)
                 } else {
-                    entry.geometry.loc
+                    entry.content_geometry.loc
                 };
+                if layout_config.animations
+                    && layout_config.animation_duration_move != 0
+                    && !entry.no_animation
+                    && !entry.floating
+                    && entry.presentation == Presentation::Tiled
+                    && self.drag.is_none()
+                    && previous.is_some_and(|p| output_bounds.contains(p.loc))
+                    && output_bounds.contains(position)
+                {
+                    entry.motion.retarget(now, previous, entry.content_geometry);
+                } else {
+                    entry.motion.reset();
+                }
                 entry.window.with_surfaces(|_, states| {
                     smithay::wayland::fractional_scale::with_fractional_scale(states, |s| {
                         s.set_preferred_scale(scale)
@@ -298,5 +354,26 @@ impl Desktop {
         }
 
         self.apply_seat_focus(active_focus, keep_panel_focus);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn border_reservation_never_produces_zero_or_negative_content() {
+        for width in [1, 2, 3, 7, 400, 1200] {
+            for height in [1, 2, 3, 8, 600] {
+                let slot = Rectangle::new((-10, 20).into(), (width, height).into());
+                for requested in [0, 1, 4, 200] {
+                    let (rect, border) = inset_slot(slot, requested);
+                    assert!(rect.size.w >= 1 && rect.size.h >= 1);
+                    assert_eq!(rect.size.w + 2 * border, width);
+                    assert_eq!(rect.size.h + 2 * border, height);
+                    assert_eq!(rect.loc, slot.loc + Point::from((border, border)));
+                    assert!(border <= requested);
+                }
+            }
+        }
     }
 }

@@ -54,7 +54,7 @@ pub(crate) struct GlobalOptionSpec {
 }
 
 const DEFER_ANIMATION: OptionHandling =
-    OptionHandling::Deferred("open geometry, close, move, layer and tag animations are pending");
+    OptionHandling::Deferred("open geometry, close, layer and tag animations are pending");
 const DEFER_WM: OptionHandling =
     OptionHandling::Deferred("advanced focus/workspace/scratchpad/bar behavior is pending");
 const DEFER_RENDER: OptionHandling =
@@ -162,7 +162,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("zoom_end_ratio", DEFER_ANIMATION),
     opt!("fade_in_begin_opacity", OptionHandling::Applied),
     opt!("fade_out_begin_opacity", DEFER_ANIMATION),
-    opt!("animation_duration_move", DEFER_ANIMATION),
+    opt!("animation_duration_move", OptionHandling::Applied),
     opt!("animation_duration_open", OptionHandling::Applied),
     opt!("animation_duration_tag", DEFER_ANIMATION),
     opt!("animation_duration_close", DEFER_ANIMATION),
@@ -181,7 +181,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "animation_curve_move",
-        DEFER_ANIMATION,
+        OptionHandling::Applied,
         GlobalValueKind::CurveOrEasing
     ),
     opt!(
@@ -1273,19 +1273,23 @@ fn apply_layout_option(
                 layout.fade_in_begin_opacity = v;
             }
         }
-        "animation_duration_focus" | "animation_duration_open" => {
+        "animation_duration_move" | "animation_duration_focus" | "animation_duration_open" => {
             if let Some(v) = parse_ranged_i32(key, trimmed, 0, 50000, file, line, raw_line, errors)
             {
-                if key == "animation_duration_focus" {
+                if key == "animation_duration_move" {
+                    layout.animation_duration_move = v as u32;
+                } else if key == "animation_duration_focus" {
                     layout.animation_duration_focus = v as u32;
                 } else {
                     layout.animation_duration_open = v as u32;
                 }
             }
         }
-        "animation_curve_focus" | "animation_curve_opacity_fade_in" => {
+        "animation_curve_move" | "animation_curve_focus" | "animation_curve_opacity_fade_in" => {
             if let Some(curve) = AnimationCurve::parse(trimmed) {
-                if key == "animation_curve_focus" {
+                if key == "animation_curve_move" {
+                    layout.animation_curve_move = curve;
+                } else if key == "animation_curve_focus" {
                     layout.animation_curve_focus = curve;
                 } else {
                     layout.animation_curve_opacity_fade_in = curve;

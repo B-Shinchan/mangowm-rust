@@ -1870,3 +1870,41 @@ bind=SUPER+CTRL,s,setlayout,scroller
     assert_eq!(desktop.layout_for(name, 0), Layout::Tile);
     assert_eq!(desktop.layout_for(name, 1), Layout::VerticalFair);
 }
+
+#[test]
+fn synchronized_tag_dispatch_uses_the_active_output_target_once() {
+    use crate::dispatch::DispatchAction;
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    for (name, x) in [("DP-1", 0), ("DP-2", 1920)] {
+        let out = synthetic_output(name, x);
+        desktop.space.map_output(&out, (x, 0));
+        desktop.apply_tag_rules_for_output(&out);
+    }
+    desktop.output_states.set_active("DP-1".into());
+    desktop.config.layout.view_current_to_back = true;
+    for (command, a, b) in [
+        ("view,3,0", 3, 1),
+        ("viewtoright,1", 4, 4),
+        ("viewtoleft", 3, 4),
+        ("view,3,1", 4, 4),
+        ("view,7,-1", 7, 7),
+        ("tag,2,1", 2, 2),
+        ("view,1", 1, 2),
+        ("view,1,1", 2, 2),
+    ] {
+        let (action, target) = DispatchAction::parse_ipc_dispatch(command).unwrap();
+        let (name, args) = command.split_once(',').unwrap_or((command, ""));
+        assert_eq!(
+            action,
+            DispatchAction::parse_bind_parts(name, Some(args)).unwrap()
+        );
+        desktop.execute_dispatch(action, target).unwrap();
+        assert_eq!(desktop.active_output_name().as_deref(), Some("DP-1"));
+        assert_eq!(desktop.view_for("DP-1"), TagSet::single(a - 1), "{command}");
+        assert_eq!(desktop.view_for("DP-2"), TagSet::single(b - 1), "{command}");
+    }
+    for invalid in ["view,3,no", "tagtoleft,1,1", "viewtoleft_have_client,no"] {
+        assert!(DispatchAction::parse_ipc_dispatch(invalid).is_err());
+    }
+}

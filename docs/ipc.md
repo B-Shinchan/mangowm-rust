@@ -20,6 +20,12 @@ description: Control mangowm programmatically using mmsg.
 
 ## COMMANDS
 
+### Switching tags on multiple monitors
+
+`mmsg dispatch view,3` selects tag 3 on the active output. Add a nonzero final argument, as in `mmsg dispatch view,3,1`, to apply the same target to all mapped outputs when switching. Keyboard focus stays on the active output. A zero flag keeps navigation local.
+
+`mmsg dispatch viewtoright_have_client,1` finds the next occupied tag on the active output and sends that target to the others. Minimized windows do not count toward occupancy. The flag also applies to `viewtoleft`, `viewtoright`, `viewtoleft_have_client`, `tag`, `tagtoleft` and `tagtoright`. Only the selected client changes tags on a move.
+
 ### GET (One-Shot Queries)
 | Command | Description |
 | :--- | :--- |

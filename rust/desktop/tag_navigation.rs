@@ -2,7 +2,7 @@ use super::{Desktop, OwnedMonitorMatch};
 use crate::{
     common::types::MAX_TAGS,
     output_navigation::MonitorTarget,
-    tags::{TagDirection, TagSet},
+    tags::{TagDirection, TagScope, TagSet},
 };
 
 impl Desktop {
@@ -15,7 +15,12 @@ impl Desktop {
             .reduce(TagSet::union)
     }
 
-    pub(crate) fn view_adjacent_tags(&mut self, direction: TagDirection, occupied_only: bool) {
+    pub(crate) fn view_adjacent_tags(
+        &mut self,
+        direction: TagDirection,
+        occupied_only: bool,
+        scope: TagScope,
+    ) {
         let Some(output) = self.active_output_name() else {
             return;
         };
@@ -65,12 +70,12 @@ impl Desktop {
             view.shift(direction, count, last, wrap)
         };
         if let Some(tags) = target {
-            self.set_view_raw(tags, false);
+            self.apply_view(tags, false, scope);
         }
     }
 
     /// Moves the focused window to the adjacent left/right tag and follows it (`tagtoleft` / `tagtoright`).
-    pub(crate) fn tag_adjacent(&mut self, direction: TagDirection) {
+    pub(crate) fn tag_adjacent(&mut self, direction: TagDirection, scope: TagScope) {
         let Some(output) = self.active_output_name() else {
             return;
         };
@@ -81,7 +86,7 @@ impl Desktop {
         let count = self.config.layout.tag_count;
         let wrap = self.config.layout.tag_carousel;
         if let Some(target) = view.shift(direction, count, count, wrap) {
-            self.retag_focused(target, false);
+            self.retag_focused(target, false, scope);
         }
     }
 
@@ -163,7 +168,7 @@ impl Desktop {
             return;
         };
         if Some(output.name()) == self.active_output_name() {
-            self.retag_focused(resolved, false);
+            self.retag_focused(resolved, false, TagScope::Active);
             return;
         }
         self.send_to_monitor_with_tags(target, Some(resolved));

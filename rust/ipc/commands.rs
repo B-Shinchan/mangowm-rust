@@ -483,7 +483,7 @@ mod tests {
     fn parses_new_dispatch_actions_and_client_targeting() {
         assert!(matches!(
             Request::parse("dispatch view,0"),
-            Ok(Request::Dispatch(Action::View(t, false), None)) if t == TagSet::all(MAX_TAGS)
+            Ok(Request::Dispatch(Action::View(t, crate::tags::TagScope::Active), None)) if t == TagSet::all(MAX_TAGS)
         ));
         assert!(matches!(
             Request::parse("dispatch comboview,2|3"),
@@ -495,7 +495,7 @@ mod tests {
         ));
         assert!(matches!(
             Request::parse("dispatch tagtoleft"),
-            Ok(Request::Dispatch(Action::TagAdjacent(_), None))
+            Ok(Request::Dispatch(Action::TagAdjacent(_, _), None))
         ));
         assert!(matches!(
             Request::parse("dispatch view_insert,next"),

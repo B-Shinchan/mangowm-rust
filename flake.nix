@@ -50,7 +50,14 @@
               export LD_LIBRARY_PATH="${
                 pkgs.lib.makeLibraryPath (mango.runtimeLibs ++ [ pkgs.libxtst ])
               }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-              export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
+              # A parent Mango session may export its own newer Mesa. Keep
+              # explicit vendor lists and non-Mesa configurations intact.
+              case "''${__EGL_VENDOR_LIBRARY_DIRS:-}" in
+                *:*) ;;
+                ""|/nix/store/*-mesa-*/share/glvnd/egl_vendor.d)
+                  export __EGL_VENDOR_LIBRARY_DIRS="${pkgs.mesa}/share/glvnd/egl_vendor.d"
+                  ;;
+              esac
             '';
           };
         in

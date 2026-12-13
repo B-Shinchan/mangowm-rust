@@ -60,7 +60,7 @@ use crate::{
         scroll::{ScrollOrientation, StackDirection},
     },
     output_navigation::{MonitorTarget, direction_rank, opposite},
-    tags::TagSet,
+    tags::{TagScope, TagSet},
     window_state::{
         AxisChange, DragOperation, Presentation, Scratchpad, WindowDrag,
         constrain_floating_location, requested_size,
@@ -1482,9 +1482,9 @@ impl Desktop {
             _ => return,
         };
         let before = self.view_for(&name);
-        self.view_adjacent_tags(step, true);
+        self.view_adjacent_tags(step, true, TagScope::Active);
         if self.view_for(&name) == before {
-            self.view_adjacent_tags(step, false);
+            self.view_adjacent_tags(step, false, TagScope::Active);
         }
     }
 
@@ -1521,7 +1521,7 @@ impl Desktop {
             } else {
                 crate::tags::TagDirection::Next
             };
-            self.view_adjacent_tags(tag_dir, true);
+            self.view_adjacent_tags(tag_dir, true, TagScope::Active);
         } else if allow_cross_mon {
             self.focus_monitor(&MonitorTarget::Direction(direction));
         }
@@ -1618,7 +1618,7 @@ impl Desktop {
         let entry = &self.windows[index];
         if entry.output_name.as_ref() == Some(&destination) {
             if let Some(tags) = explicit_tags {
-                self.retag_focused(tags, false);
+                self.retag_focused(tags, false, TagScope::Active);
             }
             return;
         }
@@ -1724,15 +1724,37 @@ impl Desktop {
     }
 
     pub(crate) fn set_view(&mut self, tags: TagSet) {
+        self.set_view_scoped(tags, TagScope::Active);
+    }
+
+    fn set_view_scoped(&mut self, tags: TagSet, scope: TagScope) {
         let resolved = if tags == TagSet::all(MAX_TAGS) {
             TagSet::all(self.config.layout.tag_count)
         } else {
             tags
         };
-        self.set_view_raw(resolved, self.config.layout.view_current_to_back);
+        self.apply_view(resolved, self.config.layout.view_current_to_back, scope);
     }
 
     pub(super) fn set_view_raw(&mut self, tags: TagSet, view_current_to_back: bool) {
+        self.apply_view(tags, view_current_to_back, TagScope::Active);
+    }
+
+    // Upstream resolves the target once on the selected monitor. Other
+    // outputs follow that exact mask without taking keyboard focus.
+    fn follow_view(&mut self, tags: TagSet, scope: TagScope) {
+        if scope == TagScope::All {
+            let active = self.active_output_name();
+            for output in self.space.outputs() {
+                let name = output.name();
+                if active.as_ref() != Some(&name) {
+                    self.output_states.set_view(Some(&name), tags, false);
+                }
+            }
+        }
+    }
+
+    fn apply_view(&mut self, tags: TagSet, view_current_to_back: bool, scope: TagScope) {
         if !tags.within(self.config.layout.tag_count) {
             return;
         }
@@ -1741,6 +1763,7 @@ impl Desktop {
             .output_states
             .set_view(name.as_deref(), tags, view_current_to_back)
         {
+            self.follow_view(self.view(), scope);
             self.relayout();
         }
     }
@@ -1758,7 +1781,7 @@ impl Desktop {
         self.set_view_raw(toggled, false);
     }
 
-    pub(crate) fn retag_focused(&mut self, tag: TagSet, toggle: bool) {
+    pub(crate) fn retag_focused(&mut self, tag: TagSet, toggle: bool, scope: TagScope) {
         let all_tags = TagSet::all(self.config.layout.tag_count);
         let resolved = if tag == TagSet::all(MAX_TAGS) {
             all_tags
@@ -1769,6 +1792,9 @@ impl Desktop {
             return;
         }
         let Some(index) = self.focused_window_index() else {
+            if !toggle {
+                self.apply_view(resolved, false, scope);
+            }
             return;
         };
         let active_name = self.active_output_name();
@@ -1801,6 +1827,7 @@ impl Desktop {
             state.prev_view = state.view;
             state.view = resolved;
             state.set_focus(resolved.first(), Some(window));
+            self.follow_view(resolved, scope);
         }
         self.relayout();
     }

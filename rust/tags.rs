@@ -4,6 +4,12 @@ use crate::common::types::{MAX_TAGS, tag_mask};
 pub(crate) struct TagSet(u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TagScope {
+    Active,
+    All,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TagDirection {
     Previous,
     Next,

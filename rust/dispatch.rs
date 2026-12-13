@@ -16,20 +16,22 @@ use crate::{
     common::util::expand_tilde,
     layout::{Layout, dwindle::SplitDirectionMode, scroll::StackDirection},
     output_navigation::{MonitorTarget, cardinal_direction},
-    tags::{TagDirection, TagSet},
+    tags::{TagDirection, TagScope, TagSet},
     window_state::{AxisChange, Presentation},
 };
 
 /// Dispatch actions shared between configured keybindings (`binding_parse.c`) and IPC (`ipc.c`).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum DispatchAction {
-    View(TagSet, bool),
+    View(TagSet, TagScope),
+    ToggleView(TagSet),
     ComboView(TagSet),
-    ViewAdjacent(TagDirection, bool),
+    ViewAdjacent(TagDirection, bool, TagScope),
     ViewInsert(bool),
-    Retag(TagSet, bool),
+    Retag(TagSet, TagScope),
+    ToggleTag(TagSet),
     RetagSilent(TagSet),
-    TagAdjacent(TagDirection),
+    TagAdjacent(TagDirection, TagScope),
     ViewCrossMonitor(TagSet, MonitorTarget),
     TagCrossMonitor(TagSet, MonitorTarget),
     Layout(Layout),
@@ -135,6 +137,18 @@ fn parse_tags_arg(s: &str) -> Result<TagSet, &'static str> {
         Ok(TagSet::all(MAX_TAGS))
     } else {
         TagSet::parse(s).ok_or("invalid tags")
+    }
+}
+
+fn tag_scope(args: &[&str]) -> Result<TagScope, &'static str> {
+    match args {
+        [] | [""] => Ok(TagScope::Active),
+        [flag] => match flag.trim().parse::<i32>() {
+            Ok(0) => Ok(TagScope::Active),
+            Ok(_) => Ok(TagScope::All),
+            Err(_) => Err("invalid optional argument"),
+        },
+        _ => Err("too many tag arguments"),
     }
 }
 
@@ -282,54 +296,27 @@ impl DispatchAction {
 
     fn parse_tokens(tokens: &[&str]) -> Result<Self, &'static str> {
         Ok(match tokens {
-            ["view", tags] => Self::View(parse_tags_arg(tags)?, false),
-            ["view", tags, flag] => {
-                check_optional_int(Some(flag))?;
-                Self::View(parse_tags_arg(tags)?, false)
-            }
-            ["toggleview", tags] => Self::View(parse_tags_arg(tags)?, true),
+            ["view", tags, args @ ..] => Self::View(parse_tags_arg(tags)?, tag_scope(args)?),
+            ["toggleview", tags] => Self::ToggleView(parse_tags_arg(tags)?),
             ["comboview", tags] => Self::ComboView(parse_tags_arg(tags)?),
-            ["tag", tags] => Self::Retag(parse_tags_arg(tags)?, false),
-            ["tag", tags, flag] => {
-                check_optional_int(Some(flag))?;
-                Self::Retag(parse_tags_arg(tags)?, false)
-            }
-            ["toggletag", tags] => Self::Retag(parse_tags_arg(tags)?, true),
+            ["tag", tags, args @ ..] => Self::Retag(parse_tags_arg(tags)?, tag_scope(args)?),
+            ["toggletag", tags] => Self::ToggleTag(parse_tags_arg(tags)?),
             ["tagsilent", tags] => Self::RetagSilent(parse_tags_arg(tags)?),
-            ["viewtoleft"] => Self::ViewAdjacent(TagDirection::Previous, false),
-            ["viewtoleft", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::ViewAdjacent(TagDirection::Previous, false)
+            ["viewtoleft", args @ ..] => {
+                Self::ViewAdjacent(TagDirection::Previous, false, tag_scope(args)?)
             }
-            ["viewtoright"] => Self::ViewAdjacent(TagDirection::Next, false),
-            ["viewtoright", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::ViewAdjacent(TagDirection::Next, false)
+            ["viewtoright", args @ ..] => {
+                Self::ViewAdjacent(TagDirection::Next, false, tag_scope(args)?)
             }
-            ["viewtoleft_have_client" | "viewprev_have_client"] => {
-                Self::ViewAdjacent(TagDirection::Previous, true)
+            ["viewtoleft_have_client" | "viewprev_have_client", args @ ..] => {
+                Self::ViewAdjacent(TagDirection::Previous, true, tag_scope(args)?)
             }
-            ["viewtoleft_have_client" | "viewprev_have_client", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::ViewAdjacent(TagDirection::Previous, true)
-            }
-            ["viewtoright_have_client" | "viewnext_have_client"] => {
-                Self::ViewAdjacent(TagDirection::Next, true)
-            }
-            ["viewtoright_have_client" | "viewnext_have_client", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::ViewAdjacent(TagDirection::Next, true)
-            }
-            ["tagtoleft"] => Self::TagAdjacent(TagDirection::Previous),
-            ["tagtoleft", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::TagAdjacent(TagDirection::Previous)
-            }
-            ["tagtoright"] => Self::TagAdjacent(TagDirection::Next),
-            ["tagtoright", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::TagAdjacent(TagDirection::Next)
-            }
+            [
+                "viewtoright_have_client" | "viewnext_have_client",
+                args @ ..,
+            ] => Self::ViewAdjacent(TagDirection::Next, true, tag_scope(args)?),
+            ["tagtoleft", args @ ..] => Self::TagAdjacent(TagDirection::Previous, tag_scope(args)?),
+            ["tagtoright", args @ ..] => Self::TagAdjacent(TagDirection::Next, tag_scope(args)?),
             ["view_insert", dir] => {
                 let next = match dir.to_ascii_lowercase().as_str() {
                     "next" | "right" | "1" | "+1" => true,
@@ -836,11 +823,11 @@ mod tests {
     fn parses_shared_bind_and_ipc_actions() {
         assert_eq!(
             DispatchAction::parse_bind_parts("view", Some("1,0")).unwrap(),
-            DispatchAction::View(TagSet::FIRST, false)
+            DispatchAction::View(TagSet::FIRST, TagScope::Active)
         );
         assert_eq!(
             DispatchAction::parse_bind_parts("view", Some("0")).unwrap(),
-            DispatchAction::View(TagSet::all(MAX_TAGS), false)
+            DispatchAction::View(TagSet::all(MAX_TAGS), TagScope::Active)
         );
         assert_eq!(
             DispatchAction::parse_bind_parts("killclient", Some("")).unwrap(),

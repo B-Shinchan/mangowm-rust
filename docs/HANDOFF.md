@@ -1,4 +1,5 @@
 # Continuation
+The workspace host validation script pins the Nix system to its starting commit but runs cargo test and smoke scripts from the current checkout. Distinguish these results when HEAD advances. Use a detached checkout for exact-source reruns. The 4de3038 host candidate excludes later IPC optimizations and synchronized tag dispatch.
 Check logs/native-<revision>-*/run.log against HEAD before repeating builds. Use logs/move-suite.log and move-trace.log for the latest full development run. Verify clipboard replacement repeatedly under load.
 
 Latest checkpoint supersedes the older instructions below. The previous host verification already passed for 0ef1daf. Keep the existing native session and fallback intact. Verify the replacement system before an attended transition. The temporary mango-x11-text user unit is for the old session only. Never run it alongside the new built-in selection bridge. Test repeated copying, monitor focus and movement on hardware after login.

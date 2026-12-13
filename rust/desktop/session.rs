@@ -96,6 +96,8 @@ impl Desktop {
         let check_tags = |tags: TagSet| tags == TagSet::all(MAX_TAGS) || tags.within(tag_count);
         match action {
             DispatchAction::View(tags, _)
+            | DispatchAction::ToggleView(tags)
+            | DispatchAction::ToggleTag(tags)
             | DispatchAction::ComboView(tags)
             | DispatchAction::Retag(tags, _)
             | DispatchAction::RetagSilent(tags)
@@ -106,16 +108,19 @@ impl Desktop {
             {
                 return Err("tag is outside the configured range".to_owned());
             }
-            DispatchAction::View(tags, false) => self.set_view(tags),
-            DispatchAction::View(tags, true) => self.toggle_view(tags),
+            DispatchAction::View(tags, scope) => self.set_view_scoped(tags, scope),
+            DispatchAction::ToggleView(tags) => self.toggle_view(tags),
             DispatchAction::ComboView(tags) => self.combo_view(tags),
-            DispatchAction::ViewAdjacent(direction, occupied_only) => {
-                self.view_adjacent_tags(direction, occupied_only);
+            DispatchAction::ViewAdjacent(direction, occupied_only, scope) => {
+                self.view_adjacent_tags(direction, occupied_only, scope);
             }
             DispatchAction::ViewInsert(next) => self.view_insert(next),
-            DispatchAction::Retag(tags, toggle) => self.retag_focused(tags, toggle),
+            DispatchAction::Retag(tags, scope) => self.retag_focused(tags, false, scope),
+            DispatchAction::ToggleTag(tags) => {
+                self.retag_focused(tags, true, crate::tags::TagScope::Active)
+            }
             DispatchAction::RetagSilent(tags) => self.retag_silent(tags),
-            DispatchAction::TagAdjacent(direction) => self.tag_adjacent(direction),
+            DispatchAction::TagAdjacent(direction, scope) => self.tag_adjacent(direction, scope),
             DispatchAction::ViewCrossMonitor(tags, target) => {
                 self.view_cross_monitor(&target, tags);
             }

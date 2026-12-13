@@ -113,7 +113,7 @@ fn clipboard_managers_share_selection_on_permitted_connections() {
         let mut display = Display::<Desktop>::new().unwrap();
         let mut desktop = Desktop::new(display.handle()).unwrap();
         let state = Arc::new(ClientState {
-            can_manage_clipboard: true,
+            same_user: true,
             ..ClientState::default()
         });
         display

@@ -3,6 +3,7 @@ use std::os::unix::net::UnixStream;
 #[cfg(test)]
 mod clipboard_tests;
 mod constraints;
+pub(crate) mod gamma;
 pub(crate) mod idle;
 pub(crate) mod lock;
 mod surface_preferences;
@@ -58,22 +59,26 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct ClientState {
     compositor: CompositorClientState,
-    can_manage_clipboard: bool,
+    same_user: bool,
 }
 
 impl ClientState {
     pub(crate) fn for_connection(stream: &UnixStream) -> Self {
         Self {
-            can_manage_clipboard: rustix::net::sockopt::socket_peercred(stream)
+            same_user: rustix::net::sockopt::socket_peercred(stream)
                 .is_ok_and(|credentials| credentials.uid == rustix::process::geteuid()),
             ..Self::default()
         }
     }
 
     pub(crate) fn can_manage_clipboard(client: &Client) -> bool {
+        Self::same_user(client)
+    }
+
+    pub(crate) fn same_user(client: &Client) -> bool {
         client
             .get_data::<Self>()
-            .is_some_and(|state| state.can_manage_clipboard)
+            .is_some_and(|state| state.same_user)
     }
 }
 

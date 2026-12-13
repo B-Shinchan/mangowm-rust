@@ -140,6 +140,7 @@ pub(crate) struct Desktop {
     _viewporter: ViewporterState,
     _relative_pointer: RelativePointerManagerState,
     pub(crate) session_lock: crate::protocols::lock::Session,
+    pub(crate) gamma: crate::protocols::gamma::Gamma,
     pub(crate) idle: crate::protocols::idle::Idle,
     pub(crate) primary: smithay::wayland::selection::primary_selection::PrimarySelectionState,
     pub(crate) data_device: DataDeviceState,
@@ -249,6 +250,7 @@ impl Desktop {
                 crate::protocols::ClientState::can_manage_clipboard,
             ),
             session_lock: crate::protocols::lock::Session::new(&display),
+            gamma: Default::default(),
             idle: crate::protocols::idle::Idle::new(&display),
             primary,
             dmabuf_state: DmabufState::new(),
@@ -341,6 +343,7 @@ impl Desktop {
 
     /// Removes per-output state cleanly when an output disconnects and migrates orphaned clients.
     pub(crate) fn remove_output(&mut self, output: &Output) {
+        self.gamma.remove(output);
         self.session_lock.remove_output(output);
         self.layers.remove_output(output);
         let removed_name = output.name();

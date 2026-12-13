@@ -812,6 +812,10 @@ impl NativeState {
                     );
                     self.desktop.apply_tag_rules_for_output(&output);
                     if let Some(backend) = self.backends.get_mut(&node) {
+                        let fd = backend.drm_output_manager.device().device_fd().downgrade();
+                        if let Err(err) = self.desktop.gamma.add(&output, fd, crtc_handle) {
+                            debug!(%err, %name, "Gamma control unavailable");
+                        }
                         backend.connectors.insert(conn_handle, crtc_handle);
                         backend.surfaces.insert(
                             crtc_handle,
@@ -921,6 +925,7 @@ impl NativeState {
         match event {
             SessionEvent::PauseSession => {
                 info!("pausing DRM/libinput session");
+                self.desktop.gamma.pause();
                 // Discard events collected under the previous DRM master.
                 self.drm_events.clear();
                 self.scheduled_redraws.clear();
@@ -997,6 +1002,7 @@ impl NativeState {
             return false;
         }
         for surface in backend.surfaces.values_mut() {
+            self.desktop.gamma.resume(&surface.output);
             surface.drm_output.reset_buffers();
             surface.pending_frame = false;
             surface.needs_redraw = true;
@@ -1384,6 +1390,7 @@ pub(crate) fn run_with_readiness(
     let handle = event_loop.handle();
     let mut display = Display::<Desktop>::new()?;
     let desktop = Desktop::new_with_config(display.handle(), config)?;
+    crate::protocols::gamma::Gamma::advertise(&desktop.display);
 
     let (session, session_notifier) = LibSeatSession::new().map_err(|err| {
         io::Error::other(format!(
@@ -1672,6 +1679,7 @@ pub(crate) fn run_with_readiness(
 
     info!("shutting down native DRM/libinput session cleanly");
     state.libinput.suspend();
+    state.desktop.gamma.pause();
     state.backends.clear();
 
     Ok(())

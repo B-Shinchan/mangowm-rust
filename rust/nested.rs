@@ -19,7 +19,7 @@ use smithay::{
         wayland_server::Display,
         winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
     },
-    utils::{Rectangle, Transform},
+    utils::Transform,
     wayland::socket::ListeningSocketSource,
 };
 
@@ -255,7 +255,7 @@ fn draw(
     desktop.space.refresh();
     desktop.popups.cleanup();
 
-    let damaged = {
+    let regions = {
         let buffer_age = backend.buffer_age().unwrap_or(0);
         let (renderer, mut framebuffer) = backend
             .bind()
@@ -348,11 +348,13 @@ fn draw(
                 clear_color,
             )?
             .damage
-            .is_some()
     };
-    if damaged {
+    // The tracker accounts for buffer age. Winit converts physical rectangles
+    // to the EGL origin and falls back to a full swap without damage support.
+    let damaged = regions.is_some();
+    if let Some(regions) = regions {
         backend
-            .submit(Some(&[Rectangle::from_size(size)]))
+            .submit(Some(regions))
             .map_err(|error| io::Error::other(format!("presenting nested frame: {error}")))?;
     }
 
@@ -373,7 +375,7 @@ fn draw(
         }
         return Ok((damaged, false));
     }
-    for window in desktop.space.elements() {
+    for window in desktop.space.elements_for_output(output) {
         window.send_frame(output, elapsed, Some(Duration::ZERO), |_, _| {
             Some(output.clone())
         });

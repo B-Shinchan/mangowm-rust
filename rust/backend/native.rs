@@ -849,7 +849,8 @@ impl NativeState {
             }
             return;
         }
-        for window in self.desktop.space.elements() {
+        // A vblank on another monitor must not consume this client's callback.
+        for window in self.desktop.space.elements_for_output(output) {
             window.send_frame(output, elapsed, Some(Duration::ZERO), |_, _| {
                 Some(output.clone())
             });

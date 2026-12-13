@@ -1,6 +1,6 @@
 # Continuation
 
-13 December 2026. Generation 225 runs 413f9de. Night Light reported enabled at 4000 K. Keep Niri and generation 225 available. The next build includes 4c3b3a3, tiled resize, smart floating commands and package checks. After a user-controlled boot, confirm the running executable before testing three windows with layout shortcuts and Super + right drag. Compare tag transitions, uneven Fair tracks and ratio restoration with C. Physical animation quality and gamma restoration remain open.
+13 December 2026. Generation 225 runs 413f9de. Night Light reported enabled at 4000 K. Keep Niri and generation 225 available. The next build includes 4c3b3a3, tiled resize and smart floating commands from 2dce42f, and primary tag slides. After a user-controlled boot, confirm the running executable before testing three windows with layout shortcuts and Super + right drag. Compare tag transitions, uneven Fair tracks and ratio restoration with C. Physical animation quality and gamma restoration remain open.
 
 Earlier checkpoints follow.
 

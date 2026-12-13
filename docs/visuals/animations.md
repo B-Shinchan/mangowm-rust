@@ -9,7 +9,9 @@ The native and nested renderers use `animation_duration_move` and `animation_cur
 
 For a newly visible window, `animation_type_open=slide` starts outside the nearest monitor edge. Mango chooses that edge from the usable work area. `zoom` starts at `zoom_initial_ratio` (default 0.4) around the window center. `fade` keeps the final geometry, and `none` suppresses both effects. Window rules can override the opening type. Opening geometry uses `animation_curve_open` and `animation_duration_open` (default 400 ms). The independent `animation_fade_in` switch controls opening opacity.
 
-Focus transitions and selected layer opening fades also run in Rust. Close geometry, tag transitions, directional rule overrides, overview and full layer animation support remain incomplete. The remaining upstream options below describe target behavior.
+When the primary tag changes, outgoing windows immediately lose input. They slide out while newly visible windows slide in. Windows shared by both views stay in place unless their layout changes. Switching back mid-slide starts from the last displayed frame. Set `animation_duration_tag=0` for immediate changes. The default is 300 ms. Use `tag_animation_direction=1` for horizontal movement or `0` for vertical movement. The easing option is `animation_curve_tag`.
+
+Focus transitions and selected layer opening fades also run in Rust. Close geometry, carousel-specific direction overrides, directional rule overrides, overview and full layer animation support remain incomplete. The remaining upstream options below describe target behavior.
 
 ## Enabling Animations
 

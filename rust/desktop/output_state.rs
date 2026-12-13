@@ -17,6 +17,7 @@ use crate::{
 #[derive(Clone, Debug)]
 pub(crate) struct OutputState {
     pub(crate) view: TagSet,
+    pub(crate) arranged_view: Option<TagSet>,
     pub(crate) prev_view: TagSet,
     pub(crate) gaps: (i32, i32, i32, i32),
     pub(crate) enable_gaps: bool,
@@ -36,6 +37,7 @@ impl OutputState {
     fn from_config(config: &MangoConfig, monitor: Option<MonitorMatch<'_>>) -> Self {
         Self {
             view: TagSet::FIRST,
+            arranged_view: None,
             prev_view: TagSet::FIRST,
             gaps: (
                 config.layout.gap_outer_horizontal,

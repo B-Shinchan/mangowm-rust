@@ -7,8 +7,16 @@ use std::{cell::Cell, time::Instant};
 type Geometry = Rectangle<i32, Logical>;
 
 #[derive(Clone, Copy)]
+enum Kind {
+    Open,
+    Move,
+    TagIn,
+    TagOut,
+}
+
+#[derive(Clone, Copy)]
 struct Slide {
-    opening: bool,
+    kind: Kind,
     start: Instant,
     from: Geometry,
     target: Geometry,
@@ -75,7 +83,46 @@ impl Motion {
             _ => {}
         }
         self.0.set((from != target).then_some(Slide {
-            opening: true,
+            kind: Kind::Open,
+            start: now,
+            from,
+            target,
+            shown: from,
+        }));
+    }
+
+    pub(crate) fn leaving(&self) -> bool {
+        self.0.get().is_some_and(|s| matches!(s.kind, Kind::TagOut))
+    }
+
+    // Match set_tagin_animation and set_tagout_animation including partially
+    // off-screen windows. A reversal starts at the last frame that was drawn.
+    pub(crate) fn tag(
+        &self,
+        now: Instant,
+        rect: Geometry,
+        bounds: Geometry,
+        forward: bool,
+        entering: bool,
+        vertical: bool,
+    ) {
+        let mut outside = rect;
+        let offset = |pos: i32, length: i32, origin: i32, span: i32| {
+            if forward == entering {
+                pos.max(origin).saturating_add(span)
+            } else {
+                pos.saturating_sub(span).min(origin.saturating_sub(length))
+            }
+        };
+        if vertical {
+            outside.loc.y = offset(rect.loc.y, rect.size.h, bounds.loc.y, bounds.size.h);
+        } else {
+            outside.loc.x = offset(rect.loc.x, rect.size.w, bounds.loc.x, bounds.size.w);
+        }
+        let from = self.geometry(if entering { outside } else { rect });
+        let target = if entering { rect } else { outside };
+        self.0.set((from != target).then_some(Slide {
+            kind: if entering { Kind::TagIn } else { Kind::TagOut },
             start: now,
             from,
             target,
@@ -93,7 +140,7 @@ impl Motion {
         // Retarget from the last displayed frame, even across rapid actions.
         let from = self.geometry(previous);
         self.0.set((from != target).then_some(Slide {
-            opening: false,
+            kind: Kind::Move,
             start: now,
             from,
             target,
@@ -106,10 +153,10 @@ impl Motion {
             return false;
         };
         let elapsed = now.saturating_duration_since(slide.start).as_secs_f64() * 1000.;
-        let (duration, curve) = if slide.opening {
-            (cfg.animation_duration_open, cfg.animation_curve_open)
-        } else {
-            (cfg.animation_duration_move, cfg.animation_curve_move)
+        let (duration, curve) = match slide.kind {
+            Kind::Open => (cfg.animation_duration_open, cfg.animation_curve_open),
+            Kind::Move => (cfg.animation_duration_move, cfg.animation_curve_move),
+            Kind::TagIn | Kind::TagOut => (cfg.animation_duration_tag, cfg.animation_curve_tag),
         };
         let duration = f64::from(duration);
         if !cfg.animations || elapsed >= duration {
@@ -138,6 +185,39 @@ mod tests {
     use super::*;
     use crate::config::MangoConfig;
     use std::time::Duration;
+
+    #[test]
+    fn tag_slide_uses_output_origin_selected_axis_and_presented_reversal() {
+        let mut config = MangoConfig::default();
+        for (k, v) in [
+            ("animation_duration_tag", "200"),
+            ("animation_curve_tag", "linear"),
+            ("tag_animation_direction", "0"),
+        ] {
+            config.apply_runtime_option(k, v).unwrap();
+        }
+        let cfg = &config.layout;
+        assert!(cfg.tag_animation_vertical);
+        let output = Geometry::new((-1200, 50).into(), (1200, 900).into());
+        let rect = Geometry::new((-1300, 80).into(), (300, 400).into());
+        let m = Motion::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        m.tag(start, rect, output, true, false, cfg.tag_animation_vertical);
+        assert!(m.leaving() && m.advance(at(100), cfg));
+        let halfway = m.geometry(rect);
+        assert_eq!((halfway.loc.x, halfway.loc.y), (-1300, -370));
+        m.tag(at(100), rect, output, false, true, true);
+        assert!(!m.leaving());
+        assert_eq!(m.geometry(rect), halfway);
+        assert!(!m.advance(at(300), cfg));
+        assert_eq!(m.geometry(rect), rect);
+        m.tag(at(300), rect, output, true, true, false);
+        assert_eq!(m.geometry(rect).loc.x, 0);
+        m.reset();
+        m.tag(at(300), rect, output, false, true, false);
+        assert_eq!(m.geometry(rect).loc.x, -2500);
+    }
 
     #[test]
     fn open_uses_work_area_for_direction_and_output_for_origin() {

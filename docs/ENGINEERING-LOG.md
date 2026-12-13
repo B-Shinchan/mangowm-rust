@@ -149,3 +149,9 @@ Compared open geometry against 0.19.15 src/animation/client.c and the defaults i
 Compared the C resize paths in arrange.c, pointer.c and bind.c against Rust. The previous bound resize converted a tiled client into a float and keyboard resize skipped static layouts. Route both through per-tag geometry, retain Dwindle split grabs and support smart floating commands. Reviewed the Scroller, Dwindle, tag and mmsg work in 4c3b3a3, followed by mangonag and installed package tests.
 
 Strict Clippy, formatting, 191 tests per feature configuration, login wrapper tests and XWayland smoke at 1280×800 and 954×1038 passed. An initial pointer run used an older binary during compilation. The completed binary passed isolated three-client resize dispatch and pointer checks for all layouts including Monocle invariance. Installed checks accepted the previous package and rejected a fixture missing its desktop entry. No physical input or frame pacing acceptance on the new binary yet.
+
+### 13 December 2026 · Primary tag motion
+
+Compared src/animation/tag.c with the scene and arrangement paths. Each output remembers its last arranged view. Leaving windows lose input immediately and remain renderable for the slide. Incoming windows start offscreen and rapid reversals use the last displayed geometry. Shared windows bypass tag motion. Config now applies the axis, duration and curve. A regression initially expected built-in defaults instead of the shipped 350 ms and custom curve. Corrected the fixture and retained the CONF/TOML equality assertion.
+
+Both locked suites passed 192 tests each, along with formatting, strict Clippy, login isolation, and landscape and portrait nested smoke. Sampled horizontal and vertical border positions under Xvfb through departure, arrival and reversal. Physical frame pacing, overview, close snapshots and forced opening directions still need work.

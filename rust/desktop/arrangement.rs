@@ -89,22 +89,54 @@ impl Desktop {
                 )
             };
 
-            let hidden: Vec<_> = self
-                .windows
-                .iter()
-                .filter(|entry| {
-                    entry.output_name.as_deref() == Some(out_name.as_str())
-                        && (!entry.mapped || entry.minimized() || !view.intersects(entry.tags))
-                })
-                .map(|entry| entry.window.clone())
-                .collect();
-            for window in hidden {
-                if self.space.element_location(&window).is_some() {
+            let old_view = self
+                .output_states
+                .state_for_mut(Some(&out_name))
+                .arranged_view
+                .replace(view);
+            let cfg = &self.config.layout;
+            let switch = old_view.filter(|old| {
+                old.first() != view.first()
+                    && cfg.animations
+                    && cfg.animation_duration_tag > 0
+                    && self.drag.is_none()
+            });
+            for entry in self.windows.iter().filter(|entry| {
+                entry.output_name.as_deref() == Some(out_name.as_str())
+                    && (!entry.mapped || entry.minimized() || !view.intersects(entry.tags))
+            }) {
+                let window = &entry.window;
+                if let Some(loc) = self.space.element_location(window) {
+                    let rect = Rectangle::new(loc, entry.content_geometry.size);
+                    if let Some(old) = switch
+                        && entry.mapped
+                        && !entry.minimized()
+                        && !entry.no_animation
+                        && old.intersects(entry.tags)
+                        && output_bounds.overlaps(rect)
+                    {
+                        entry.motion.tag(
+                            now,
+                            rect,
+                            output_bounds,
+                            view.first() > old.first(),
+                            false,
+                            cfg.tag_animation_vertical,
+                        );
+                    } else {
+                        entry.motion.reset();
+                    }
                     window.set_activated(false);
                     if let Some(toplevel) = window.toplevel() {
                         toplevel.send_pending_configure();
                     }
-                    self.space.unmap_elem(&window);
+                    self.space.unmap_elem(window);
+                } else if !entry.mapped
+                    || entry.minimized()
+                    || old_view != Some(view)
+                    || !cfg.animations
+                {
+                    entry.motion.reset();
                 }
             }
 
@@ -339,6 +371,20 @@ impl Desktop {
                             layout_config.zoom_initial_ratio,
                         );
                     }
+                } else if let Some(old) = switch
+                    && !entry.no_animation
+                    && previous.is_none()
+                    && !old.intersects(entry.tags)
+                    && output_bounds.overlaps(entry.content_geometry)
+                {
+                    entry.motion.tag(
+                        now,
+                        entry.content_geometry,
+                        output_bounds,
+                        view.first() > old.first(),
+                        true,
+                        layout_config.tag_animation_vertical,
+                    );
                 } else if animate
                     && entry.motion.active()
                     && previous == Some(entry.content_geometry)

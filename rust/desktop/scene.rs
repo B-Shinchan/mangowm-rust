@@ -159,21 +159,33 @@ impl Desktop {
                 == 1;
         let focused = self.focused();
         let now = std::time::Instant::now();
-        for window in self.space.elements().rev() {
-            if !self
-                .space
-                .element_bbox(window)
-                .is_some_and(|b| b.overlaps(bounds))
-            {
+        let visible = self.space.elements().rev().filter_map(|window| {
+            if !self.space.element_bbox(window)?.overlaps(bounds) {
+                return None;
+            }
+            let entry = self.windows.iter().find(|e| &e.window == window)?;
+            Some((entry, self.space.element_location(window)?, false))
+        });
+        // Leaving windows have already lost focus and input. Keep only the visual
+        // transition on their own output, outside Space and normal hit testing.
+        let leaving = self
+            .windows
+            .iter()
+            .filter(|e| {
+                e.motion.leaving()
+                    && e.mapped
+                    && !e.minimized()
+                    && e.output_name.as_deref() == Some(name.as_str())
+                    && !view.intersects(e.tags)
+            })
+            .map(|e| (e, e.content_geometry.loc, true));
+        for (entry, location, leaving) in visible.chain(leaving) {
+            let window = &entry.window;
+            let running = entry.motion.advance(now, cfg);
+            if leaving && !running {
                 continue;
             }
-            let Some(entry) = self.windows.iter().find(|e| &e.window == window) else {
-                continue;
-            };
-            let Some(location) = self.space.element_location(window) else {
-                continue;
-            };
-            *animating |= entry.motion.advance(now, cfg);
+            *animating |= running;
             let geometry = window.geometry();
             let displayed = entry
                 .motion

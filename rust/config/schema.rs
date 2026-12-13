@@ -157,14 +157,14 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         DEFER_ANIMATION,
         GlobalValueKind::BoolInt
     ),
-    opt!("tag_animation_direction", DEFER_ANIMATION),
+    opt!("tag_animation_direction", OptionHandling::Applied),
     opt!("zoom_initial_ratio", OptionHandling::Applied),
     opt!("zoom_end_ratio", DEFER_ANIMATION),
     opt!("fade_in_begin_opacity", OptionHandling::Applied),
     opt!("fade_out_begin_opacity", DEFER_ANIMATION),
     opt!("animation_duration_move", OptionHandling::Applied),
     opt!("animation_duration_open", OptionHandling::Applied),
-    opt!("animation_duration_tag", DEFER_ANIMATION),
+    opt!("animation_duration_tag", OptionHandling::Applied),
     opt!("animation_duration_close", DEFER_ANIMATION),
     opt!("animation_duration_focus", OptionHandling::Applied),
     opt!(
@@ -191,7 +191,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "animation_curve_tag",
-        DEFER_ANIMATION,
+        OptionHandling::Applied,
         GlobalValueKind::CurveOrEasing
     ),
     opt!(
@@ -1337,10 +1337,20 @@ fn apply_layout_option(
                 layout.fade_in_begin_opacity = v;
             }
         }
-        "animation_duration_move" | "animation_duration_focus" | "animation_duration_open" => {
+        "tag_animation_direction" => {
+            if let Some(v) = parse_ranged_i32(key, trimmed, 0, 1, file, line, raw_line, errors) {
+                layout.tag_animation_vertical = v == 0;
+            }
+        }
+        "animation_duration_tag"
+        | "animation_duration_move"
+        | "animation_duration_focus"
+        | "animation_duration_open" => {
             if let Some(v) = parse_ranged_i32(key, trimmed, 0, 50000, file, line, raw_line, errors)
             {
-                if key == "animation_duration_move" {
+                if key == "animation_duration_tag" {
+                    layout.animation_duration_tag = v as u32;
+                } else if key == "animation_duration_move" {
                     layout.animation_duration_move = v as u32;
                 } else if key == "animation_duration_focus" {
                     layout.animation_duration_focus = v as u32;
@@ -1350,12 +1360,15 @@ fn apply_layout_option(
             }
         }
         "animation_curve_open"
+        | "animation_curve_tag"
         | "animation_curve_move"
         | "animation_curve_focus"
         | "animation_curve_opacity_fade_in" => {
             if let Some(curve) = AnimationCurve::parse(trimmed) {
                 if key == "animation_curve_open" {
                     layout.animation_curve_open = curve;
+                } else if key == "animation_curve_tag" {
+                    layout.animation_curve_tag = curve;
                 } else if key == "animation_curve_move" {
                     layout.animation_curve_move = curve;
                 } else if key == "animation_curve_focus" {

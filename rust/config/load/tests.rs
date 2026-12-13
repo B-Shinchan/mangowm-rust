@@ -84,6 +84,10 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
     assert_eq!(
         conf.layout,
         crate::config::LayoutConfig {
+            animation_duration_tag: 350,
+            animation_curve_tag: crate::config::preset::AnimationCurve::Bezier([
+                0.46, 1., 0.29, 1.
+            ]),
             layer_animations: true,
             border_radius: 6,
             animation_curve_opacity_fade_in: crate::config::preset::AnimationCurve::Bezier([

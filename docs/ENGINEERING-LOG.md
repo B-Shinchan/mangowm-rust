@@ -59,3 +59,9 @@ Recovered relevant desktop cache excerpts including the later migration handoff.
 The previous package failed the minimized-only tag regression, returning to tag 1 despite a zero client count. Navigation now builds one occupancy mask per query, excluding hidden scratchpads as in C. IPC urgency excludes them too. Restored warp_cursor on direction, stack, window-or-workspace and monitor focus with grab, lock, drag and constraint checks. Stack focus avoids repeated full window scans.
 
 Both locked suites passed 131 tests each, strict Clippy, formatting, login mock and flake evaluation passed. The debug binary could not use the host Mesa due to a GLIBC_2.43 dependency. The local Mesa 26.1.8 EGL vendor allowed nested Xvfb testing in landscape and portrait. Added a multiline clipboard replacement and reread with X11 unfocused. Logs outside Git under logs/nav-*. Native acceptance remains pending.
+
+## 13 December 2026 · Directional movement
+
+At c887164 the nested three-client test reproduced a fullscreen exchange changing the client order. Matched the C exception for scroller layouts on move and exchange. Movement tracks the original ID after reordering and warps to the new geometry if enabled. Tested Super held across tag changes, four Super+Ctrl layout shortcuts and backslash cycling through all 14 layouts on one tag.
+
+Both feature sets passed 132 tests each, strict Clippy, format and login checks passed. One nested run failed on X11 clipboard transfer before movement. A traced rerun passed both screen orientations including protected fullscreen and maximized ordering, move right and left, cursor position and the repeated clipboard test. Keep clipboard intermittency open until reproduced and understood. See logs/move-{before,after,trace,suite}.log.

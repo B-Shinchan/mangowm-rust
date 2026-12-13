@@ -1,4 +1,5 @@
 # Project state · 13 December 2026
+13 December movement checkpoint. Both nested orientations and the two 132-test suites passed after the fullscreen movement fix. One earlier clipboard transfer failed. See the log before assessing reliability.
 
 13 December, later host check. Live NixOS and the running executable still use 336e71c. GitHub main advanced to 0ef1daf after the earlier host log confirmed its package, 130 tests and both nested screens. The old session had different X11 and Wayland clipboard contents. A session-only X11 text relay runs outside the repository. No activation. See the newest engineering entry for the navigation fixes.
 

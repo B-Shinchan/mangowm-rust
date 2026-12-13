@@ -7,6 +7,7 @@ Branch: `main` (atop `work/integrated-native-rust` `2177460` and `main` `6ea3fda
 
 | C behavior or integration requirement | Rust entry point | Passing check | Still open |
 |---|---|---|---|
+| move_client and exchange_client in `src/dispatch/bind.c` | `directional_move_source` and `move_tiled_client` | Three nested clients, protected fullscreen and maximized ordering, two-way move and cursor center | Multi-output movement and scroller edge cases |
 | Navigation in `src/dispatch/bind.c` and `src/input/pointer.c` | `focus_from_navigation`, `focus_monitor`, `warp_pointer_for_navigation` | Both configuration formats, synthetic monitor switch and nested cursor position with warp enabled and disabled | Physical monitor transition, cursor placement during interactive moves |
 | Occupancy in `src/manage/monitor.c` and `set_minimized` | `occupied_tags` and IPC urgency | Nested previous-occupied-tag regression after minimizing the sole window | Shell interaction after native login |
 | Clipboard replacement across XWayland focus changes | `rust/x11.rs`, `rust/protocols.rs` | Nested multiline UTF-8 replacement and read after switching tags | Native application and clipboard manager round trip |

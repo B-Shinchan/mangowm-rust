@@ -375,6 +375,25 @@ try:
     assert call("dispatch", "focus_window_or_workspace,left") == {"success": True}
     assert call("get", "focusing-client")["id"] == base_master["id"]
 
+    # Move the same window in both directions. The compositor swaps entries,
+    # so the original vector index no longer identifies the moved window.
+    initial_order = [c["id"] for c in call("get", "all-clients")["clients"]]
+    for mode in ("togglefullscreen", "togglemaximizescreen"):
+        assert call("dispatch", mode) == {"success": True}
+        for action in ("exchange_client,right", "move_client,right"):
+            assert call("dispatch", action) == {"success": True}
+            assert [c["id"] for c in call("get", "all-clients")["clients"]] == initial_order, (mode, action)
+        assert call("dispatch", mode) == {"success": True}
+    for direction in ("right", "left"):
+        assert call("dispatch", f"move_client,{direction}") == {"success": True}
+        moved = call("get", "focusing-client")
+        assert moved["id"] == base_master["id"]
+        assert (moved["x"] > base_master["x"]) == (direction == "right")
+        pointer = call("get", "cursorpos")
+        for axis, size in (("x", "width"), ("y", "height")):
+            assert pointer[axis] == moved[axis] + moved[size] / 2, (pointer, moved)
+    assert [c["id"] for c in call("get", "all-clients")["clients"]] == initial_order
+
     layouts = {
         "scroller": 1, "grid": 2, "deck": 4, "center_tile": 5, "right_tile": 6,
         "vertical_scroller": 7, "vertical_tile": 8, "vertical_grid": 9,

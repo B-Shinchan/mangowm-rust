@@ -94,13 +94,22 @@ impl Desktop {
             .map(|(_, i)| i)
     }
 
+    fn directional_move_source(&self) -> Option<usize> {
+        let index = self.focused_window_index()?;
+        let entry = &self.windows[index];
+        let output = entry.output_name.as_deref()?;
+        if entry.floating || entry.minimized() {
+            return None;
+        }
+        let layout = self.layout_for(output, self.view_for(output).first());
+        (entry.presentation == Presentation::Tiled || scroller_orientation(layout).is_some())
+            .then_some(index)
+    }
+
     pub(crate) fn exchange_client(&mut self, direction: Direction) {
-        let Some(src_idx) = self.focused_window_index() else {
+        let Some(src_idx) = self.directional_move_source() else {
             return;
         };
-        if self.windows[src_idx].floating {
-            return;
-        }
         let Some(dst_idx) = self.directional_neighbor_index(src_idx, direction) else {
             return;
         };
@@ -148,12 +157,21 @@ impl Desktop {
     }
 
     pub(crate) fn move_client(&mut self, direction: Direction) {
-        let Some(src_idx) = self.focused_window_index() else {
+        let Some(src_idx) = self.directional_move_source() else {
             return;
         };
-        if self.windows[src_idx].floating {
-            return;
+        let id = self.windows[src_idx].id;
+        self.move_tiled_client(src_idx, direction);
+        // A swap can change the index and a monitor jump can change the output.
+        if let Some(entry) = self.windows.iter().find(|entry| entry.id == id)
+            && let Some(output) = entry.output_name.as_deref()
+            && self.view_for(output).intersects(entry.tags)
+        {
+            self.warp_to_navigation_rect(entry.geometry);
         }
+    }
+
+    fn move_tiled_client(&mut self, src_idx: usize, direction: Direction) {
         let Some(dst_idx) = self.directional_neighbor_index(src_idx, direction) else {
             self.send_to_monitor(&MonitorTarget::Direction(direction), false);
             return;

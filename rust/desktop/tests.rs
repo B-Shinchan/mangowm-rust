@@ -1813,3 +1813,60 @@ fn monitor_navigation_centers_pointer_only_on_enabled_transitions() {
     assert_eq!(desktop.active_output_name().as_deref(), Some("DP-1"));
     assert_eq!(desktop.pointer_location(), (2880., 540.).into());
 }
+
+#[test]
+fn held_super_routes_layout_shortcuts_to_the_current_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("navigation.conf");
+    fs::write(
+        &path,
+        "bind=SUPER,1,view,1
+bind=SUPER,2,view,2
+bind=SUPER,backslash,switch_layout
+bind=SUPER+CTRL,g,setlayout,grid
+bind=SUPER+CTRL,m,setlayout,monocle
+bind=SUPER+CTRL,t,setlayout,tile
+bind=SUPER+CTRL,s,setlayout,scroller
+",
+    )
+    .unwrap();
+    let cfg = crate::config::MangoConfig::load_for_check(Some(&path)).unwrap();
+    assert!(!cfg.errors.has_errors());
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new_with_config(display.handle(), cfg).unwrap();
+    let name = "DP-1";
+    let output = synthetic_output(name, 0);
+    desktop.space.map_output(&output, (0, 0));
+    desktop.apply_tag_rules_for_output(&output);
+    desktop.output_states.set_active(name.into());
+    let mut time = 10;
+    let logo = Keycode::new(133);
+    let ctrl = Keycode::new(37);
+    desktop.key(logo, KeyState::Pressed, time);
+    time += 10;
+    tap_key(&mut desktop, Keycode::new(11), &mut time);
+    assert_eq!(desktop.view_for(name), TagSet::single(1));
+    desktop.key(ctrl, KeyState::Pressed, time);
+    time += 10;
+    for (code, layout) in [
+        (42, Layout::Grid),
+        (58, Layout::Monocle),
+        (39, Layout::Scroller),
+        (28, Layout::Tile),
+    ] {
+        tap_key(&mut desktop, Keycode::new(code), &mut time);
+        assert_eq!(desktop.layout_for(name, 1), layout);
+        assert_eq!(desktop.layout_for(name, 0), Layout::Tile);
+    }
+    desktop.key(ctrl, KeyState::Released, time);
+    time += 10;
+    for layout in Layout::SUPPORTED.into_iter().skip(1) {
+        tap_key(&mut desktop, Keycode::new(51), &mut time);
+        assert_eq!(desktop.layout_for(name, 1), layout);
+    }
+    tap_key(&mut desktop, Keycode::new(10), &mut time);
+    desktop.key(logo, KeyState::Released, time);
+    assert_eq!(desktop.view_for(name), TagSet::FIRST);
+    assert_eq!(desktop.layout_for(name, 0), Layout::Tile);
+    assert_eq!(desktop.layout_for(name, 1), Layout::VerticalFair);
+}

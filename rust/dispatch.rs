@@ -627,7 +627,7 @@ pub(crate) fn split_spawn_words(
     if in_word {
         words.push(current);
     }
-    if words.is_empty() {
+    if words.first().is_none_or(String::is_empty) {
         return Err("empty command in spawn".to_owned());
     }
     Ok(words)
@@ -830,6 +830,10 @@ mod tests {
         assert!(split_spawn_words("echo 'unclosed", &[]).is_err());
         assert!(split_spawn_words("echo \"unclosed", &[]).is_err());
         assert!(split_spawn_words("   ", &[]).is_err());
+        assert!(split_spawn_words("'' argument", &[]).is_err());
+        let env = [("EMPTY".to_owned(), String::new())];
+        assert!(split_spawn_words("$EMPTY", &env).is_err());
+        assert_eq!(split_spawn_words("app ''", &[]).unwrap(), ["app", ""]);
     }
 
     #[test]

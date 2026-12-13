@@ -7,7 +7,7 @@ description: Documentation hub for Mango Rust, a safe-Rust port of the Mango Way
 
 > [!WARNING]
 > **Pre-release alpha (`0.1.0-alpha.1`) — not production-ready.**
-> Mango Rust is not yet at feature parity with upstream C Mango `0.19.15`. Screen capture, production session locking, background blur, full animations, overview modes, and full multi-monitor hardware validation are still incomplete or unimplemented. Start with a nested test before trying a native session.
+> Mango Rust is not yet at feature parity with upstream C Mango `0.19.15`. Screen capture, production session locking, layer and live backdrop blur, full animations, overview modes, and full multi-monitor hardware validation are still incomplete or unimplemented. Start with a nested test before trying a native session.
 
 ## Public Guides
 
@@ -20,7 +20,7 @@ description: Documentation hub for Mango Rust, a safe-Rust port of the Mango Way
 
 - **Working in unit and nested tests:** All 14 layouts (`tile`, `scroller`, `grid`, `monocle`, `deck`, `center_tile`, `right_tile`, `vertical_scroller`, `vertical_tile`, `vertical_grid`, `vertical_deck`, `dwindle`, `fair`, `vertical_fair`), up to 31 per-output isolated tags, `.conf`/`.toml` configs with `-p` validation, key/mouse/axis/gesture/switch bindings, `wlr-layer-shell` panels, rounded corners, borders, dimming, opening fades and focus transitions, `mmsg` IPC, `mangonag`, and optional XWayland.
 - **Partial / under verification:** Native DRM/KMS/GBM/EGL/`libseat`/`libinput` hardware scanout, VT resume, hotplug, multi-output scaling, XWayland clipboard bridging, and `window_rule` coverage.
-- **Missing / pending:** Screen capture/screenshots (`ext-image-copy-capture-v1`, `zwlr-screencopy-manager-v1`), production session locking (`ext-session-lock-v1` is gated behind `MANGO_TEST_SESSION_LOCK=1` for disposable tests only), background blur, open/move/close/tag geometry animations, overview/workspace overview/switcher, window tabs/swallowing, named scratchpads, `inotify` config auto-reload, and DPMS/gamma/HDR protocols.
+- **Missing / pending:** Screen capture/screenshots (`ext-image-copy-capture-v1`, `zwlr-screencopy-manager-v1`), production session locking (`ext-session-lock-v1` is gated behind `MANGO_TEST_SESSION_LOCK=1` for disposable tests only), layer and live backdrop blur, open/close/tag geometry animations, overview/workspace overview/switcher, window tabs/swallowing, named scratchpads, `inotify` config auto-reload, and DPMS/gamma/HDR protocols.
 
 ## Engineering & Status Records
 

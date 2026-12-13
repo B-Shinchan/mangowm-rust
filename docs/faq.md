@@ -15,7 +15,7 @@ Those subsystems are not yet ready in Mango Rust:
 
 - **Screen capture & portals:** `ext-image-copy-capture-v1` and `zwlr-screencopy-manager-v1` are not published yet, so `xdg-desktop-portal-wlr` fails to find a capture backend for ScreenCast and Screenshot requests.
 - **Session locking:** `ext-session-lock-v1` in [`rust/protocols/lock.rs`](../rust/protocols/lock.rs) is disabled by default and gated behind `MANGO_TEST_SESSION_LOCK=1` strictly for isolated disposable testing. Do not rely on it to lock a live session.
-- **Blur & animations:** Background blur (`blur`, `blur_layer`, `blur_optimized`), layer shadows, and open/move/close/tag/overview geometry animations are still pending. (Focus opacity/border/dim transitions and client/upper-layer opening fades are implemented.)
+- **Blur and animation** work for selected effects. [Wallpaper blur](visuals/effects.md#blur) needs a background-layer wallpaper and a translucent window. Tiled position and size transitions, opening fades and focus changes are implemented. Layer blur, live backdrop sampling and full tag transitions remain pending.
 
 ---
 

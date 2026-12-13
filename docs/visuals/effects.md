@@ -5,21 +5,31 @@ description: Add visual polish with blur, shadows, and opacity.
 
 ## Blur
 
-Blur creates a frosted glass effect for transparent windows.
+Mango Rust can blur the background wallpaper behind translucent windows. Start a wallpaper client that uses the background layer, such as `swaybg`. An opaque application covers the effect. For a temporary check, use a terminal with a transparent background.
+
+```ini
+blur=1
+blur_optimized=1
+blur_params_radius=5
+```
+
+Use `mmsg dispatch setoption,blur,1` to enable it for the current session and `mmsg dispatch setoption,blur,0` to turn it off. A window rule with `no_blur:1` excludes that application.
+
+The current GLES implementation filters the background surface with one 5×5 weighted sample kernel. It clips to the window corners. A wallpaper drawn by another application, a bottom-layer panel or a live window behind a floating client is outside this path.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | `blur` | `0` | Enable blur for windows. |
-| `blur_layer` | `0` | Enable blur for layer surfaces (like bars/docks). |
-| `blur_optimized` | `1` | Caches the wallpaper and blur background, significantly reducing GPU usage. Disabling it will significantly increase GPU consumption and may cause rendering lag. **Highly recommended.** |
+| `blur_layer` | `0` | Pending layer-surface blur. |
+| `blur_optimized` | `1` | Select the wallpaper path. With `0`, the unimplemented live backdrop path leaves blur off. |
 | `blur_params_radius` | `5` | The strength (radius) of the blur. |
-| `blur_params_num_passes` | `1` | Number of passes. Higher = smoother but more expensive. |
+| `blur_params_num_passes` | `1` | Configurable multi-pass filtering is pending. |
 | `blur_params_noise` | `0.02` | Blur noise level. |
 | `blur_params_brightness` | `0.9` | Blur brightness adjustment. |
 | `blur_params_contrast` | `0.9` | Blur contrast adjustment. |
 | `blur_params_saturation` | `1.2` | Blur saturation adjustment. |
 
-> **Warning:** Blur has a relatively high impact on performance. If your hardware is limited, it is not recommended to enable it. If you experience lag with blur on, ensure `blur_optimized=1` — disabling it will significantly increase GPU consumption and may cause rendering lag. To disable blur entirely, set `blur=0`.
+Blur increases GPU work. Set `blur=0` to disable it. Hardware costs depend on the output size, wallpaper updates and visible transparent area.
 
 ---
 

@@ -1,5 +1,7 @@
 # Project state · 13 December 2026
 
+13 December 2026, later update. The 0.19.15 target includes nested verification of optimized wallpaper blur at e8c2327. The running hardware session still uses 336e71c. Keep both build identities separate.
+
 Current checkpoint, 13 December 2026. Generation 223 is booted. Native Mango runs the jg6zbfn0 package associated with 336e71c. The newer geometry implementation at 869d665 has passed nested tests only. Earlier generation and session notes below are historical.
 
 Generation 222 booted the acef5f5 system. Niri is active. Mango previously ran on this boot and logged a DRM state restore failure during shutdown. The later layer and DRM lifetime changes are outside this system.

@@ -7,7 +7,7 @@ This guide covers building, testing, and installing **Mango Rust** ([`B-Shinchan
 
 > [!WARNING]
 > **Mango Rust is experimental (`0.1.0-alpha.1`) and not production-ready.**
-> Start with a nested test inside your existing desktop. Screen capture, production session locking, background blur, full geometry animations, overview modes, and full multi-monitor hardware validation are still pending. See the [port inventory](port-inventory.md) and [README](../README.md#what-works-today) for current coverage.
+> Start with a nested test inside your existing desktop. Screen capture, production session locking, layer and live backdrop blur, full geometry animations, overview modes, and full multi-monitor hardware validation are still pending. See the [port inventory](port-inventory.md) and [README](../README.md#what-works-today) for current coverage.
 
 ---
 

@@ -1291,3 +1291,19 @@ layer_name="^panel$"
         assert!(!cfg.animate_layer_open("other"));
     }
 }
+
+#[test]
+fn include_path_is_expanded_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("main.conf");
+    fs::write(
+        &main,
+        "var=target,$alias.conf\nvar=alias,wrong\nsource=$target\n",
+    )
+    .unwrap();
+    fs::write(dir.path().join("$alias.conf"), "border_radius=13\n").unwrap();
+    fs::write(dir.path().join("wrong.conf"), "border_radius=2\n").unwrap();
+    let config = MangoConfig::load_for_check(Some(&main)).unwrap();
+    assert!(!config.errors.has_errors());
+    assert_eq!(config.layout.border_radius, 13);
+}

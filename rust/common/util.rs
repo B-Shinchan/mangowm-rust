@@ -73,10 +73,10 @@ pub fn parse_color(raw: &str) -> Option<ColorRgba> {
         if parts.len() != 4 {
             return None;
         }
-        let r = parts[0].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
-        let g = parts[1].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
-        let b = parts[2].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
-        let a_raw = parts[3].parse::<f32>().ok()?;
+        let r = parse_rgb_channel(parts[0])?;
+        let g = parse_rgb_channel(parts[1])?;
+        let b = parse_rgb_channel(parts[2])?;
+        let a_raw = parse_finite_f32(parts[3])?;
         let a = if a_raw > 1.0 {
             a_raw.clamp(0.0, 255.0) / 255.0
         } else {
@@ -89,15 +89,26 @@ pub fn parse_color(raw: &str) -> Option<ColorRgba> {
         if parts.len() != 3 {
             return None;
         }
-        let r = parts[0].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
-        let g = parts[1].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
-        let b = parts[2].parse::<f32>().ok()?.clamp(0.0, 255.0) / 255.0;
+        let r = parse_rgb_channel(parts[0])?;
+        let g = parse_rgb_channel(parts[1])?;
+        let b = parse_rgb_channel(parts[2])?;
         return Some(ColorRgba::new(r, g, b, 1.0));
     }
     None
 }
 
+fn parse_finite_f32(raw: &str) -> Option<f32> {
+    raw.parse::<f32>().ok().filter(|v| v.is_finite())
+}
+
+fn parse_rgb_channel(raw: &str) -> Option<f32> {
+    Some(parse_finite_f32(raw)?.clamp(0.0, 255.0) / 255.0)
+}
+
 fn parse_hex_digits(hex: &str) -> Option<ColorRgba> {
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
     match hex.len() {
         8 => u32::from_str_radix(hex, 16)
             .ok()
@@ -281,12 +292,116 @@ mod tests {
     }
 
     #[test]
+    fn parses_color_table_driven_valid_and_alpha_forms() {
+        let cases: &[(&str, u32)] = &[
+            ("0x00000000", 0x0000_0000),
+            ("0X00000055", 0x0000_0055),
+            ("0xAABBCCDD", 0xaabb_ccdd),
+            ("0x112233", 0x1122_33ff),
+            ("0X445566", 0x4455_66ff),
+            ("#aAbBcCdD", 0xaabb_ccdd),
+            ("#000000", 0x0000_00ff),
+            ("  \t0x201b14ff\n ", 0x201b_14ff),
+            ("\u{00a0}#112233\u{3000}", 0x1122_33ff),
+            ("rgb(0, 128, 255)", 0x0080_ffff),
+            ("rgb( 10 , 20 , 30 )", 0x0a14_1eff),
+            ("rgb(-10, 300, 127.5)", 0x00ff_80ff),
+            ("rgba(255, 0, 128, 0.0)", 0xff00_8000),
+            ("rgba(255, 0, 128, 0.5)", 0xff00_8080),
+            ("rgba(255, 0, 128, 1.0)", 0xff00_80ff),
+            ("rgba(255, 0, 128, 128)", 0xff00_8080),
+            ("rgba(255, 0, 128, 255)", 0xff00_80ff),
+            ("rgba(255, 0, 128, 300)", 0xff00_80ff),
+            ("rgba(255, 0, 128, -0.5)", 0xff00_8000),
+        ];
+
+        for &(input, expected) in cases {
+            let parsed = parse_color(input);
+            assert_eq!(
+                parsed.map(ColorRgba::to_u32_rgba),
+                Some(expected),
+                "expected {input:?} to parse as {expected:#010x}"
+            );
+            let c = parsed.unwrap();
+            assert!(
+                c.to_premultiplied().iter().all(|n| n.is_finite()),
+                "expected finite channels for {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_and_unicode_boundary_color_inputs() {
+        let invalid_cases = [
+            "",
+            "   ",
+            "0x",
+            "0X",
+            "#",
+            "112233ff",
+            "0x123",
+            "#123",
+            "#1234",
+            "0x12345",
+            "#1234567",
+            "0x123456789",
+            "0x+1234567",
+            "#+1234567",
+            "0x+12345",
+            "#+12345",
+            "0x-123456",
+            "#-123456",
+            "0xGGGGGG",
+            "#12345z",
+            "#ééé",
+            "0x112233é",
+            "#🦀🦀",
+            "rgb()",
+            "rgb(1, 2)",
+            "rgb(1, 2, 3, 4)",
+            "rgb(1, 2, )",
+            "rgb(a, b, c)",
+            "rgb(NaN, 0, 0)",
+            "rgb(inf, 0, 0)",
+            "rgb(-inf, 0, 0)",
+            "rgb(1, 2, 🦀)",
+            "rgba(1, 2, 3)",
+            "rgba(1, 2, 3, 4, 5)",
+            "rgba(1, 2, 3, )",
+            "rgba(0, 0, 0, NaN)",
+            "rgba(0, 0, 0, inf)",
+            "rgba(0, 0, 0, -inf)",
+            "rgba(0, 0, 0, Infinity)",
+            "rgba(255, 0, 128, 0.5🦀)",
+        ];
+
+        for input in invalid_cases {
+            assert_eq!(
+                parse_color(input),
+                None,
+                "expected malformed input {input:?} to be rejected"
+            );
+        }
+    }
+
+    #[test]
     fn abbreviates_keyboard_layout_names() {
-        assert_eq!(get_layout_abbr("English (US)"), "us");
-        assert_eq!(get_layout_abbr("Russian"), "ru");
-        assert_eq!(get_layout_abbr("Custom (DVK)"), "dvk");
-        assert_eq!(get_layout_abbr("us"), "us");
-        assert_eq!(get_layout_abbr(""), "xx");
+        let cases = [
+            ("English (US)", "us"),
+            ("Russian", "ru"),
+            ("BÉPO (French ergonomic)", "bepo"),
+            ("Custom (DVK)", "dvk"),
+            ("Custom (éé)", "éé"),
+            ("us", "us"),
+            ("a🦀b", "ab"),
+            ("a🦀", "a🦀"),
+            ("🦀🦀", "xx"),
+            ("", "xx"),
+        ];
+
+        for (input, expected) in cases {
+            assert_eq!(get_layout_abbr(input), expected, "input: {input:?}");
+        }
     }
 
     #[test]

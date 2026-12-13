@@ -356,9 +356,8 @@ impl LoadState {
             );
             return;
         }
-        let expanded = self
-            .vars
-            .expand(raw_target.trim(), Some(&file_str), line, &mut self.errors);
+        // Both configuration readers expand the value before option dispatch.
+        let expanded = raw_target.trim();
         if expanded.is_empty() {
             self.errors.record_error(
                 Some(&file_str),
@@ -368,7 +367,7 @@ impl LoadState {
             );
             return;
         }
-        let target = resolve_config_path(parent_file.parent(), &expanded);
+        let target = resolve_config_path(parent_file.parent(), expanded);
         let canonical = fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
         if self.include_stack.contains(&canonical) {
             self.errors.record_error(

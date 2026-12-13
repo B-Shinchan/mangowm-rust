@@ -206,7 +206,7 @@ for _ in {1..80}; do
 done
 [ "$client_ready" = yes ]
 
-timeout 15 python3 - "$mmsg_bin" "$client_bin" <<'PY'
+timeout 22 python3 - "$mmsg_bin" "$client_bin" <<'PY'
 import json
 import os
 import select
@@ -320,6 +320,15 @@ with subprocess.Popen(
     try:
         initial = json.loads(watch.stdout.readline())
         assert initial["active_tags"] == [1]
+        # No other connection should be needed to expire an incomplete
+        # request. The older subscription must still receive the next event.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as partial:
+            partial.settimeout(7)
+            partial.connect(os.environ["MANGO_INSTANCE_SIGNATURE"])
+            partial.sendall(b"get ver")
+            started = time.monotonic()
+            assert partial.recv(1) == b""
+            assert time.monotonic() - started >= 4.8
         assert call("dispatch", "view,2") == {"success": True}
         assert json.loads(watch.stdout.readline())["active_tags"] == [2]
         assert active_tags() == [2]

@@ -158,13 +158,18 @@ pub(crate) fn run_with_readiness(
         let now = Instant::now();
         let frame_timeout = clock.timeout(redraw_pending, now);
         let repeat_timeout = desktop.next_shortcut_repeat_timeout(now);
-        let timeout = match (frame_timeout, repeat_timeout) {
-            (Some(frame), Some(repeat)) => Some(frame.min(repeat)),
-            (frame, repeat) => frame.or(repeat),
-        };
         let idle_timeout = desktop.poll_idle(now);
         display.flush_clients()?;
-        event_loop.dispatch(timeout.into_iter().chain(idle_timeout).min(), &mut ready)?;
+        let timeout = [
+            frame_timeout,
+            repeat_timeout,
+            idle_timeout,
+            ipc.timeout(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        event_loop.dispatch(timeout, &mut ready)?;
         for stream in ready.clients.drain(..) {
             let client_state = Arc::new(ClientState::for_connection(&stream));
             if let Err(error) = desktop.display.insert_client(stream, client_state) {

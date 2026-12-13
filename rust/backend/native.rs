@@ -937,6 +937,23 @@ impl NativeState {
         true
     }
 
+    fn retry_timeout(&self, now: Instant) -> Option<Duration> {
+        if self.paused {
+            return None;
+        }
+        // Connector probing is suspended while a DRM resume is outstanding.
+        self.input_retry
+            .due
+            .into_iter()
+            .chain(self.backends.values().filter_map(|gpu| {
+                gpu.resume_retry
+                    .map(|(at, _)| at)
+                    .or(gpu.connector_retry.due)
+            }))
+            .min()
+            .map(|at| at.saturating_duration_since(now))
+    }
+
     fn retry_drm_devices(&mut self, now: Instant, handle: &LoopHandle<'_, NativeState>) -> bool {
         if self.paused {
             return false;
@@ -1438,18 +1455,24 @@ pub(crate) fn run_with_readiness(
     state.render_all(&handle);
 
     while state.running && !state.desktop.should_quit() {
-        let idle_timeout = state.desktop.poll_idle(Instant::now());
+        let now = Instant::now();
+        let idle_timeout = state.desktop.poll_idle(now);
         display.flush_clients()?;
         let repeat_timeout = (!state.paused)
-            .then(|| state.desktop.next_shortcut_repeat_timeout(Instant::now()))
+            .then(|| state.desktop.next_shortcut_repeat_timeout(now))
             .flatten();
-        let dispatch_timeout = Some(repeat_timeout.map_or(Duration::from_millis(16), |d| {
-            d.min(Duration::from_millis(16))
-        }));
-        event_loop.dispatch(
-            dispatch_timeout.into_iter().chain(idle_timeout).min(),
-            &mut state,
-        )?;
+        // Input, client sockets, DRM flips, frame timers and session changes
+        // wake calloop directly. Only non-source deadlines require a timeout.
+        let timeout = [
+            repeat_timeout,
+            idle_timeout,
+            state.retry_timeout(now),
+            ipc.timeout(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        event_loop.dispatch(timeout, &mut state)?;
 
         let mut redraw_all = x11.dispatch(&mut state.desktop);
         let session_events = std::mem::take(&mut state.session_events);

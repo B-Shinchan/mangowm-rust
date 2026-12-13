@@ -2,6 +2,8 @@
 
 Generation 221 booted 9c6c1e4. Verified system and executable paths and active DMS, with two Wayland windows tiled on tag 1. The old clipboard relay is inactive. The latest stack actions, opening fades, radius rules and focus animations are subsequent source changes.
 
+The source loop now uses explicit deadlines instead of periodic 16 ms wakeups. Physical idle behavior, VT resume, hotplug and presentation timing require the new binary.
+
 The native test candidate is 4de3038. Main also includes the native queue and watcher changes at 125f461 and synchronized monitor views. Do not attribute newer changes to that candidate. See the latest log entries.
 13 December movement checkpoint. Both nested orientations and the two 132-test suites passed after the fullscreen movement fix. One earlier clipboard transfer failed. See the log before assessing reliability.
 

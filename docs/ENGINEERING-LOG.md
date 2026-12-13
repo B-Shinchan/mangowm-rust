@@ -97,3 +97,7 @@ Added focus opacity, border and dim transitions. Native outputs continue after a
 ## 13 December 2026 · Opening fades and decoration rules
 
 Match C opening opacity by capping fade progress at the current focus opacity. Reset on map and respect no_animation, no_fade_in and no_radius. Count visible ordinary and floating clients separately for single-client and monocle behavior. Both feature sets passed 136 tests each, strict Clippy, formatting, login mocks and both smoke screens. Isolated 1400 ms linear opening showed red channel 101, 169 then 255 on a white client. Both suppression rules produced immediate white. Changing single and monocle radius options through IPC changed all four corners. Focus transitions still passed after enabling fades. No changes applied to the active generation.
+
+## 13 December 2026 · Event deadlines and IPC cleanup
+
+An isolated partial request remained connected after seven seconds without a second accept. Both loops now wake for the earliest request or reply expiry. Watches survive, and cleanup scans only when due. The same probe observed EOF after 5.0003 seconds. Both smoke runs exercised this and the next tag notification. Replaced native 16 ms polling with earliest input, DRM resume, connector, IPC, key repeat or idle deadline. Frame timers, page flips and session events remain calloop sources. No live performance claim. Passed 137 tests in each feature suite, strict Clippy, formatting, login wrapper, both smoke orientations and x86_64 flake evaluation.

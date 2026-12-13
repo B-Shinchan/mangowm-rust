@@ -41,6 +41,7 @@ pub(crate) trait HasIpcEvents {
 pub(crate) struct Server {
     path: PathBuf,
     next_id: u64,
+    next_expiry: Option<Instant>,
     connections: HashMap<u64, Connection>,
 }
 
@@ -55,7 +56,7 @@ struct Connection {
     read_token: Option<RegistrationToken>,
     write_token: Option<RegistrationToken>,
     phase: Phase,
-    opened: Instant,
+    expires: Instant,
     pending: Vec<u8>,
     sent: usize,
 }
@@ -71,6 +72,7 @@ impl Server {
         let server = Self {
             path,
             next_id: 0,
+            next_expiry: None,
             connections: HashMap::new(),
         };
         fs::set_permissions(&server.path, fs::Permissions::from_mode(0o600))?;
@@ -120,6 +122,9 @@ impl Server {
                 },
             )
             .map_err(|error| io::Error::other(error.to_string()))?;
+        // All requests have the same lifetime. A new one cannot expire first.
+        let expires = Instant::now() + REQUEST_TIMEOUT;
+        self.next_expiry.get_or_insert(expires);
         self.connections.insert(
             id,
             Connection {
@@ -127,12 +132,35 @@ impl Server {
                 read_token: Some(read_token),
                 write_token: None,
                 phase: Phase::Request(Vec::new()),
-                opened: Instant::now(),
+                expires,
                 pending: Vec::new(),
                 sent: 0,
             },
         );
         Ok(())
+    }
+
+    pub(crate) fn timeout(&self, now: Instant) -> Option<Duration> {
+        self.next_expiry
+            .map(|deadline| deadline.saturating_duration_since(now))
+    }
+
+    // Do not scan every subscriber on every input or render event. When the
+    // earliest request expires it may already have completed or become a watch.
+    fn expire_requests<S>(&mut self, now: Instant, handle: &LoopHandle<'_, S>) {
+        let mut next: Option<Instant> = None;
+        self.connections.retain(|_, conn| {
+            if matches!(conn.phase, Phase::Watch(..)) {
+                return true;
+            }
+            if conn.expires <= now {
+                conn.remove_sources(handle);
+                return false;
+            }
+            next = Some(next.map_or(conn.expires, |old| old.min(conn.expires)));
+            true
+        });
+        self.next_expiry = next;
     }
 
     pub(crate) fn process<S: HasIpcEvents + 'static>(
@@ -141,15 +169,10 @@ impl Server {
         desktop: &mut Desktop,
         handle: &LoopHandle<'_, S>,
     ) -> bool {
-        if !events.accepted.is_empty() {
-            self.connections.retain(|_, conn| {
-                let keep = matches!(conn.phase, Phase::Watch(..))
-                    || conn.opened.elapsed() < REQUEST_TIMEOUT;
-                if !keep {
-                    conn.remove_sources(handle);
-                }
-                keep
-            });
+        if let Some(deadline) = self.next_expiry
+            && Instant::now() >= deadline
+        {
+            self.expire_requests(Instant::now(), handle);
         }
         for stream in events.accepted.drain(..) {
             if let Err(error) = self.add_client(stream, handle) {
@@ -286,6 +309,9 @@ impl Server {
     fn disconnect<S>(&mut self, id: u64, handle: &LoopHandle<'_, S>) {
         if let Some(conn) = self.connections.remove(&id) {
             conn.remove_sources(handle);
+            if self.connections.is_empty() {
+                self.next_expiry = None;
+            }
         }
     }
 }
@@ -384,5 +410,42 @@ impl Connection {
         for token in [self.read_token, self.write_token].into_iter().flatten() {
             handle.remove(token);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expiry_tracks_remaining_replies_but_exempts_subscriptions() {
+        let events = calloop::EventLoop::<crate::nested::Ready>::try_new().unwrap();
+        let handle = events.handle();
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = Server {
+            path: dir.path().join("ipc"),
+            connections: HashMap::new(),
+            next_id: 0,
+            next_expiry: None,
+        };
+        let mut peers = Vec::new();
+        for _ in 0..3 {
+            let (client, peer) = UnixStream::pair().unwrap();
+            server.add_client(client, &handle).unwrap();
+            peers.push(peer);
+        }
+        let deadline = server.next_expiry.unwrap();
+        server.connections.get_mut(&0).unwrap().phase = Phase::Watch(Query::Devices, None);
+        server.connections.get_mut(&1).unwrap().expires = deadline;
+        let reply = server.connections.get_mut(&2).unwrap();
+        reply.phase = Phase::Reply;
+        reply.expires = deadline + Duration::from_secs(1);
+        server.expire_requests(deadline, &handle);
+        assert_eq!(server.timeout(deadline), Some(Duration::from_secs(1)));
+        assert!(!server.connections.contains_key(&1));
+        server.expire_requests(deadline + Duration::from_secs(2), &handle);
+        assert_eq!(server.timeout(deadline), None);
+        assert_eq!(server.connections.len(), 1);
+        assert!(server.connections.contains_key(&0));
     }
 }

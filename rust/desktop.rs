@@ -94,9 +94,13 @@ pub(crate) struct ClientWindow {
     pub(crate) floating: bool,
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
+    opening: std::cell::Cell<Option<std::time::Instant>>,
     focus_transition: std::cell::Cell<Option<scene::focus::Transition>>,
     effects: std::cell::RefCell<[smithay::backend::renderer::element::solid::SolidColorBuffer; 9]>,
     no_border: bool,
+    no_animation: bool,
+    no_fade_in: bool,
+    no_radius: bool,
     no_shadow: bool,
     focused_opacity: Option<f32>,
     unfocused_opacity: Option<f32>,
@@ -387,9 +391,13 @@ impl Desktop {
             floating: false,
             scratchpad: None,
             urgent: false,
+            opening: Default::default(),
             focus_transition: Default::default(),
             effects: Default::default(),
             no_border: false,
+            no_animation: false,
+            no_fade_in: false,
+            no_radius: false,
             no_shadow: false,
             focused_opacity: None,
             unfocused_opacity: None,
@@ -515,7 +523,16 @@ impl Desktop {
         entry.allow_csd = false;
         entry.activation_bypass = false;
         entry.no_border = false;
+        entry.no_animation = false;
+        entry.no_fade_in = false;
+        entry.no_radius = false;
         entry.no_shadow = false;
+        entry.focus_transition.set(None);
+        let cfg = &self.config.layout;
+        entry.opening.set(
+            (cfg.animations && cfg.animation_fade_in && cfg.animation_duration_open > 0)
+                .then(std::time::Instant::now),
+        );
         entry.focused_opacity = None;
         entry.unfocused_opacity = None;
         let mut rule_floating: Option<bool> = None;
@@ -563,6 +580,15 @@ impl Desktop {
             }
             if let Some(value) = rule.no_border {
                 entry.no_border = value;
+            }
+            if let Some(value) = rule.no_animation {
+                entry.no_animation = value;
+            }
+            if let Some(value) = rule.no_fade_in {
+                entry.no_fade_in = value;
+            }
+            if let Some(value) = rule.no_radius {
+                entry.no_radius = value;
             }
             if let Some(value) = rule.no_shadow {
                 entry.no_shadow = value;

@@ -85,6 +85,9 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
         conf.layout,
         crate::config::LayoutConfig {
             border_radius: 6,
+            animation_curve_opacity_fade_in: crate::config::preset::AnimationCurve::Bezier([
+                0.46, 1., 0.29, 1.
+            ]),
             animation_curve_focus: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
             ]),
@@ -846,7 +849,7 @@ fn window_rules_and_once_parse_identically_and_record_unsupported_fields() {
             "\
 var=APP_RE,^org\\.example\\.(Player|Dialog)$
 window_rule=app_id:$APP_RE,is_floating:1,width:800,height:600,monitor:DP-1
-window_rule=app_id:^foot$,title:scratch,tags:2|4,no_border:1,scroller_proportion:0.75
+window_rule=app_id:^foot$,title:scratch,tags:2|4,no_border:1,no_radius:1,no_animation:0,no_fade_in:1,scroller_proportion:0.75
 window_rule_once=title:Welcome,is_floating:0,tags:3,is_named_scratchpad:1,animation_type_open:zoom,global_key_binding:SUPER-w
 window_rule=app_id:sp,tags:0,offset_x:20
 ",
@@ -871,6 +874,9 @@ app_id = \"^foot$\"
 title = \"scratch\"
 tags = \"2|4\"
 no_border = 1
+no_radius = 1
+no_animation = 0
+no_fade_in = 1
 scroller_proportion = 0.75
 
 [[rule.window_rule_once]]
@@ -910,6 +916,9 @@ offset_x = 20
     assert!(!r0.matches(Some("other"), Some("org.example.Player")));
 
     let r1 = &conf.window_rules[1];
+    assert_eq!(r1.no_radius, Some(true));
+    assert_eq!(r1.no_animation, Some(false));
+    assert_eq!(r1.no_fade_in, Some(true));
     assert!(r1.matches(Some("foot"), Some("my-scratch-win")));
     assert!(!r1.matches(Some("foot"), Some("normal")));
     assert_eq!(

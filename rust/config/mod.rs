@@ -69,6 +69,12 @@ pub struct LayoutConfig {
     pub dim_enable: bool,
     pub monocle_no_border: bool,
     pub no_border_when_single: bool,
+    pub animation_fade_in: bool,
+    pub animation_duration_open: u32,
+    pub fade_in_begin_opacity: f32,
+    pub animation_curve_opacity_fade_in: preset::AnimationCurve,
+    pub no_radius_when_single: bool,
+    pub monocle_no_radius: bool,
     pub animations: bool,
     pub animation_duration_focus: u32,
     pub animation_curve_focus: preset::AnimationCurve,
@@ -142,6 +148,12 @@ impl Default for LayoutConfig {
             dim_enable: false,
             monocle_no_border: false,
             no_border_when_single: false,
+            animation_fade_in: true,
+            animation_duration_open: 400,
+            fade_in_begin_opacity: 0.5,
+            animation_curve_opacity_fade_in: Default::default(),
+            no_radius_when_single: false,
+            monocle_no_radius: false,
             animations: true,
             animation_duration_focus: 0,
             animation_curve_focus: Default::default(),
@@ -243,6 +255,9 @@ pub struct WindowRuleConfig {
     pub is_tag_silent: Option<bool>,
     pub no_focus: Option<bool>,
     pub no_border: Option<bool>,
+    pub no_animation: Option<bool>,
+    pub no_fade_in: Option<bool>,
+    pub no_radius: Option<bool>,
     pub no_shadow: Option<bool>,
     pub no_force_center: Option<bool>,
     pub activation_bypass: Option<bool>,
@@ -270,6 +285,9 @@ impl PartialEq for WindowRuleConfig {
             && self.is_tag_silent == other.is_tag_silent
             && self.no_focus == other.no_focus
             && self.no_border == other.no_border
+            && self.no_animation == other.no_animation
+            && self.no_fade_in == other.no_fade_in
+            && self.no_radius == other.no_radius
             && self.no_shadow == other.no_shadow
             && self.no_force_center == other.no_force_center
             && self.activation_bypass == other.activation_bypass

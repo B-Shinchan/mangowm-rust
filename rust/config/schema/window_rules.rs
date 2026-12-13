@@ -19,7 +19,7 @@ const DEFER_WIN_RULE_PLACEMENT: &str = "window_rule placement/size/monitor prope
 const DEFER_WIN_RULE_STATE: &str =
     "window_rule presentation, scratchpad, global, and focus flags are pending";
 const DEFER_WIN_RULE_VISUAL: &str =
-    "window_rule borders, radius, blur, shadows, opacity, and animations are pending";
+    "window_rule blur, fade-out and animation type overrides are pending";
 const DEFER_WIN_RULE_BEHAVIOR: &str = "window_rule scroller proportions, swallow, CSD, inhibit, tearing, and keybinding flags are pending";
 
 const UNSUPPORTED_WINDOW_RULE_FIELDS: &[(&str, &str, WindowRuleValueKind, &str)] = &[
@@ -96,26 +96,8 @@ const UNSUPPORTED_WINDOW_RULE_FIELDS: &[(&str, &str, WindowRuleValueKind, &str)]
         DEFER_WIN_RULE_STATE,
     ),
     (
-        "no_radius",
-        "window_rule.no_radius",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_VISUAL,
-    ),
-    (
-        "no_animation",
-        "window_rule.no_animation",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_VISUAL,
-    ),
-    (
         "no_blur",
         "window_rule.no_blur",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_VISUAL,
-    ),
-    (
-        "no_fade_in",
-        "window_rule.no_fade_in",
         WindowRuleValueKind::BoolInt,
         DEFER_WIN_RULE_VISUAL,
     ),
@@ -229,6 +211,9 @@ pub(crate) fn parse_window_rule_pairs(
     let mut is_tag_silent: Option<bool> = None;
     let mut no_focus: Option<bool> = None;
     let mut no_border: Option<bool> = None;
+    let mut no_animation: Option<bool> = None;
+    let mut no_fade_in: Option<bool> = None;
+    let mut no_radius: Option<bool> = None;
     let mut no_shadow: Option<bool> = None;
     let mut no_force_center: Option<bool> = None;
     let mut activation_bypass = None;
@@ -285,8 +270,8 @@ pub(crate) fn parse_window_rule_pairs(
                 }
             },
             "is_floating" | "is_fullscreen" | "is_maximized" | "is_open_silent"
-            | "is_tag_silent" | "no_focus" | "no_border" | "no_shadow" | "no_force_center"
-            | "activation_bypass" | "allow_csd" => {
+            | "is_tag_silent" | "no_focus" | "no_border" | "no_animation" | "no_fade_in"
+            | "no_radius" | "no_shadow" | "no_force_center" | "activation_bypass" | "allow_csd" => {
                 let (property, label) = match key {
                     "is_floating" => (&mut is_floating, "window_rule.is_floating"),
                     "is_fullscreen" => (&mut is_fullscreen, "window_rule.is_fullscreen"),
@@ -295,6 +280,9 @@ pub(crate) fn parse_window_rule_pairs(
                     "is_tag_silent" => (&mut is_tag_silent, "window_rule.is_tag_silent"),
                     "no_focus" => (&mut no_focus, "window_rule.no_focus"),
                     "no_border" => (&mut no_border, "window_rule.no_border"),
+                    "no_animation" => (&mut no_animation, "window_rule.no_animation"),
+                    "no_fade_in" => (&mut no_fade_in, "window_rule.no_fade_in"),
+                    "no_radius" => (&mut no_radius, "window_rule.no_radius"),
                     "no_shadow" => (&mut no_shadow, "window_rule.no_shadow"),
                     "no_force_center" => (&mut no_force_center, "window_rule.no_force_center"),
                     "activation_bypass" => {
@@ -479,6 +467,9 @@ pub(crate) fn parse_window_rule_pairs(
                 is_tag_silent,
                 no_focus,
                 no_border,
+                no_animation,
+                no_fade_in,
+                no_radius,
                 no_shadow,
                 no_force_center,
                 activation_bypass,

@@ -12,6 +12,27 @@ use smithay::{
 pub(super) mod focus;
 pub(crate) mod rounded;
 
+fn opening_alpha(
+    cfg: &crate::config::LayoutConfig,
+    elapsed: std::time::Duration,
+    target: f32,
+    suppressed: bool,
+) -> (f32, bool) {
+    if suppressed || !cfg.animations || !cfg.animation_fade_in || cfg.animation_duration_open == 0 {
+        return (target, false);
+    }
+    let t = elapsed.as_secs_f64() * 1000. / f64::from(cfg.animation_duration_open);
+    if t >= 1. {
+        return (target, false);
+    }
+    // C caps the opening opacity at the current focus opacity.
+    let progress = cfg.animation_curve_opacity_fade_in.sample(t) as f32;
+    (
+        blend(cfg.fade_in_begin_opacity, 1., progress).min(target),
+        true,
+    )
+}
+
 fn blend(a: f32, b: f32, t: f32) -> f32 {
     (a + (b - a) * t).clamp(0., 1.)
 }
@@ -118,10 +139,31 @@ impl Desktop {
         let scale = output.current_scale().fractional_scale();
         let cfg = &self.config.layout;
         let name = output.name();
-        let tag = self.view_for(&name).first();
-        let hide_border = (cfg.monocle_no_border && self.layout_for(&name, tag) == Layout::Monocle)
-            || (cfg.no_border_when_single && self.space.elements_for_output(output).count() == 1)
-            || !self.output_states.render_borders_for(&name, tag);
+        let view = self.view_for(&name);
+        let tag = view.first();
+        let monocle = self.layout_for(&name, tag) == Layout::Monocle;
+        let mut visible = 0;
+        let mut tiled = 0;
+        let mut ordinary_tiled = 0;
+        if cfg.no_border_when_single || cfg.no_radius_when_single {
+            for e in self.mapped_windows().filter(|e| {
+                !e.minimized()
+                    && e.output_name.as_deref() == Some(name.as_str())
+                    && view.intersects(e.tags)
+            }) {
+                visible += 1;
+                if !e.floating {
+                    tiled += 1;
+                    if e.presentation == Presentation::Tiled {
+                        ordinary_tiled += 1;
+                    }
+                }
+            }
+        }
+        let hide_border = !self.output_states.render_borders_for(&name, tag)
+            || (cfg.no_border_when_single && visible == 1);
+        let hide_tiled_border =
+            (cfg.no_border_when_single && tiled == 1) || (cfg.monocle_no_border && monocle);
         let focused = self.focused();
         let now = std::time::Instant::now();
         for window in self.space.elements().rev() {
@@ -141,14 +183,32 @@ impl Desktop {
             let origin = location - bounds.loc;
             let geometry = window.geometry();
             let active = focused == Some(window);
-            let (weight, running) =
-                focus::Transition::update(&entry.focus_transition, now, active, cfg);
+            let (weight, running) = if entry.no_animation {
+                (f32::from(active), false)
+            } else {
+                focus::Transition::update(&entry.focus_transition, now, active, cfg)
+            };
             *animating |= running;
             let alpha = blend(
                 entry.unfocused_opacity.unwrap_or(cfg.unfocused_opacity),
                 entry.focused_opacity.unwrap_or(cfg.focused_opacity),
                 weight,
             );
+            let alpha = if let Some(start) = entry.opening.get() {
+                let (opacity, pending) = opening_alpha(
+                    cfg,
+                    now.saturating_duration_since(start),
+                    alpha,
+                    entry.no_animation || entry.no_fade_in,
+                );
+                if !pending {
+                    entry.opening.set(None);
+                }
+                *animating |= pending;
+                opacity
+            } else {
+                alpha
+            };
             let mut solids = entry.effects.borrow_mut();
             let solid =
                 |buf: &mut SolidColorBuffer, rect: Rectangle<i32, Logical>, color: ColorRgba| {
@@ -163,7 +223,11 @@ impl Desktop {
                         ),
                     ))
                 };
-            let radius = if entry.presentation == Presentation::Fullscreen {
+            let radius = if entry.presentation == Presentation::Fullscreen
+                || entry.no_radius
+                || (cfg.no_radius_when_single && ordinary_tiled == 1)
+                || (cfg.monocle_no_radius && monocle && !entry.floating)
+            {
                 0
             } else {
                 cfg.border_radius
@@ -223,6 +287,7 @@ impl Desktop {
                 });
             }
             if !hide_border
+                && (entry.floating || !hide_tiled_border)
                 && !entry.no_border
                 && !entry.allow_csd
                 && entry.presentation != Presentation::Fullscreen
@@ -344,6 +409,26 @@ mod tests {
             assert_eq!(cfg.layout, before);
         }
     }
+    #[test]
+    fn fade_is_capped_by_focus_and_never_restarts_after_expiry() {
+        let mut cfg = crate::config::MangoConfig::default();
+        cfg.apply_runtime_option("animation_curve_opacity_fade_in", "linear")
+            .unwrap();
+        let sample = |ms, target, skip| {
+            super::opening_alpha(
+                &cfg.layout,
+                std::time::Duration::from_millis(ms),
+                target,
+                skip,
+            )
+        };
+        assert_eq!(sample(0, 1., false), (0.5, true));
+        assert_eq!(sample(200, 1., false), (0.75, true));
+        assert_eq!(sample(200, 0.3, false), (0.3, true));
+        assert_eq!(sample(200, 1., true), (1., false));
+        assert_eq!(sample(401, 1., false), (1., false));
+    }
+
     #[test]
     fn border_edges_cover_only_the_outer_ring() {
         let rects = edges((400, 200).into(), 4);

@@ -8,6 +8,7 @@ Branch: `main` (atop `work/integrated-native-rust` `2177460` and `main` `6ea3fda
 | C behavior or integration requirement | Rust entry point | Passing check | Still open |
 |---|---|---|---|
 | Upstream cec51465 stack_next and stack_prev | DispatchAction::FocusStack and cycle_focus | Three nested clients, wrapping and one or two master slots in both orientations | Mixed floating and scroller behavior on hardware |
+| client_no_radius_active and check_hit_no_border in the C client code | rust/desktop/scene.rs and config/schema/window_rules.rs | Nested pixel checks for no_radius, no_radius_when_single and monocle_no_radius, both rule formats | Physical display, overview and stacked scroller combinations |
 | client_switch_view in `src/manage/client.c` | `TagScope`, `apply_view`, `follow_view` | Synthetic dual-output navigation, nonzero flag, local view, previous view, active monitor preservation | Real dual-output setup with clients and shell |
 | move_client and exchange_client in `src/dispatch/bind.c` | `directional_move_source` and `move_tiled_client` | Three nested clients, protected fullscreen and maximized ordering, two-way move and cursor center | Multi-output movement and scroller edge cases |
 | Navigation in `src/dispatch/bind.c` and `src/input/pointer.c` | `focus_from_navigation`, `focus_monitor`, `warp_pointer_for_navigation` | Both configuration formats, synthetic monitor switch and nested cursor position with warp enabled and disabled | Physical monitor transition, cursor placement during interactive moves |
@@ -92,7 +93,7 @@ No upstream C source files are compiled or linked into the Cargo/Nix Rust build 
 
 | Upstream C / Header | Upstream Behavior | Rust Replacement | Verification Evidence | Status & Gaps |
 | :--- | :--- | :--- | :--- | :--- |
-| `src/animation/{common,client,layer,tag}.c`, `include/mango/animation/*.h` | Bezier easing curves (`animation_curve_*`), open/move/close/tag/focus/opacity transitions | rust/config/preset/timing.rs, rust/desktop/scene/focus.rs and both render loops | 32 named curves against C, both config formats, nested transition pixels and reversal tests | **Partial**. Focus opacity, dimming and border interpolation integrated. Open, move, close, layer, tag and overview transitions and physical frame pacing remain open. |
+| `src/animation/{common,client,layer,tag}.c`, `include/mango/animation/*.h` | Bezier easing curves (`animation_curve_*`), open/move/close/tag/focus/opacity transitions | rust/config/preset/timing.rs, rust/desktop/scene/focus.rs and both render loops | 32 named curves against C, both config formats, nested transition pixels and reversal tests | **Partial**. Opening fade, focus opacity, dimming and border interpolation integrated. Open geometry, move, close, layer, tag and overview transitions and physical frame pacing remain open. |
 | `src/draw` and SceneFX | Visual effects and text | `rust/desktop/scene.rs` shared by native and nested backends | Border ring, focus colors, layered shadows, opacity and dim overlays | Rounded corners and focus transitions have nested pixel checks. Blur, other animations and bar rendering remain open. Validate shadow pixels on the host. |
 
 ---

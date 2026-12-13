@@ -11,7 +11,7 @@ use crate::{
         LayoutConfig, TagRuleConfig,
         binding::KeyboardConfig,
         error_store::ConfigErrorStore,
-        preset::{AnimationEasing, LayoutDescriptor},
+        preset::{AnimationCurve, AnimationEasing, LayoutDescriptor},
     },
     layout::Layout,
 };
@@ -54,7 +54,7 @@ pub(crate) struct GlobalOptionSpec {
 }
 
 const DEFER_ANIMATION: OptionHandling =
-    OptionHandling::Deferred("window/layer/tag animations are not implemented yet");
+    OptionHandling::Deferred("open, close, move, layer and tag animations are pending");
 const DEFER_WM: OptionHandling =
     OptionHandling::Deferred("advanced focus/workspace/scratchpad/bar behavior is pending");
 const DEFER_RENDER: OptionHandling =
@@ -133,7 +133,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("source", OptionHandling::LoaderDirective),
     opt!("source_optional", OptionHandling::LoaderDirective),
     // Animations
-    opt!("animations", DEFER_ANIMATION, GlobalValueKind::BoolInt),
+    opt!(
+        "animations",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!(
         "layer_animations",
         DEFER_ANIMATION,
@@ -162,7 +166,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("animation_duration_open", DEFER_ANIMATION),
     opt!("animation_duration_tag", DEFER_ANIMATION),
     opt!("animation_duration_close", DEFER_ANIMATION),
-    opt!("animation_duration_focus", DEFER_ANIMATION),
+    opt!("animation_duration_focus", OptionHandling::Applied),
     opt!(
         "animation_duration_workspace_overview_open",
         DEFER_ANIMATION
@@ -197,7 +201,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "animation_curve_focus",
-        DEFER_ANIMATION,
+        OptionHandling::Applied,
         GlobalValueKind::CurveOrEasing
     ),
     opt!(
@@ -1239,6 +1243,29 @@ fn apply_layout_option(
         "no_border_when_single" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.no_border_when_single = v;
+            }
+        }
+        "animations" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.animations = v;
+            }
+        }
+        "animation_duration_focus" => {
+            if let Some(v) = parse_ranged_i32(key, trimmed, 0, 50000, file, line, raw_line, errors)
+            {
+                layout.animation_duration_focus = v as u32;
+            }
+        }
+        "animation_curve_focus" => {
+            if let Some(curve) = AnimationCurve::parse(trimmed) {
+                layout.animation_curve_focus = curve;
+            } else {
+                errors.record_error(
+                    Some(file),
+                    line,
+                    Some(raw_line),
+                    format!("invalid animation curve '{trimmed}' for key '{key}'"),
+                );
             }
         }
         "focused_opacity" => {

@@ -9,7 +9,20 @@ use smithay::{
     desktop::space::SpaceRenderElements,
 };
 
+pub(super) mod focus;
 pub(crate) mod rounded;
+
+fn blend(a: f32, b: f32, t: f32) -> f32 {
+    (a + (b - a) * t).clamp(0., 1.)
+}
+fn tint_between(a: ColorRgba, b: ColorRgba, t: f32) -> ColorRgba {
+    ColorRgba::new(
+        blend(a.r, b.r, t),
+        blend(a.g, b.g, t),
+        blend(a.b, b.b, t),
+        blend(a.a, b.a, t),
+    )
+}
 use rounded::{Mask, Rounded};
 use smithay::backend::renderer::element::{Element, Id};
 use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
@@ -93,6 +106,7 @@ impl Desktop {
         &self,
         renderer: &mut R,
         output: &Output,
+        animating: &mut bool,
     ) -> Vec<SceneElement<R>>
     where
         R::TextureId: Clone + Texture + 'static,
@@ -109,6 +123,7 @@ impl Desktop {
             || (cfg.no_border_when_single && self.space.elements_for_output(output).count() == 1)
             || !self.output_states.render_borders_for(&name, tag);
         let focused = self.focused();
+        let now = std::time::Instant::now();
         for window in self.space.elements().rev() {
             if !self
                 .space
@@ -126,11 +141,14 @@ impl Desktop {
             let origin = location - bounds.loc;
             let geometry = window.geometry();
             let active = focused == Some(window);
-            let alpha = if active {
-                entry.focused_opacity.unwrap_or(cfg.focused_opacity)
-            } else {
-                entry.unfocused_opacity.unwrap_or(cfg.unfocused_opacity)
-            };
+            let (weight, running) =
+                focus::Transition::update(&entry.focus_transition, now, active, cfg);
+            *animating |= running;
+            let alpha = blend(
+                entry.unfocused_opacity.unwrap_or(cfg.unfocused_opacity),
+                entry.focused_opacity.unwrap_or(cfg.focused_opacity),
+                weight,
+            );
             let mut solids = entry.effects.borrow_mut();
             let solid =
                 |buf: &mut SolidColorBuffer, rect: Rectangle<i32, Logical>, color: ColorRgba| {
@@ -164,11 +182,7 @@ impl Desktop {
                 }
             };
             if cfg.dim_enable {
-                let tint = if active {
-                    cfg.dim_focused_color
-                } else {
-                    cfg.dim_unfocused_color
-                };
+                let tint = tint_between(cfg.dim_unfocused_color, cfg.dim_focused_color, weight);
                 if tint.a > 0. {
                     elements.push(clip(solid(
                         &mut solids[4],
@@ -220,10 +234,8 @@ impl Desktop {
                     cfg.maximized_screen_color
                 } else if entry.scratchpad.is_some() {
                     cfg.scratchpad_color
-                } else if active {
-                    cfg.focus_color
                 } else {
-                    cfg.border_color
+                    tint_between(cfg.border_color, cfg.focus_color, weight)
                 };
                 if radius > 0 {
                     let outer = expand_rect(Rectangle::from_size(geometry.size), cfg.border_px);

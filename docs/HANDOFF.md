@@ -1,6 +1,6 @@
 # Continuation
 
-Use logs/verified-9c6c1e4-*/build.log and logs/profile-check/pinned.log in the parent workspace. boot-9c6c1e4.sh --check passed. No boot profile change. Coordinate an attended login before physical validation. The candidate contains the clipboard bridge, navigation, monitor scope and watcher changes. It predates stack_next and stack_prev. Check the running store path before testing. The host flake still pins the earlier version.
+Generation 221 is active. Do not reinstall 9c6c1e4. Keep 220 as fallback. Test newer changes in isolation until a new system build and attended transition. The system flake still needs reconciliation before a normal rebuild. Hardware checks must distinguish the running executable from main.
 
 The workspace host validation script pins the Nix system to its starting commit but runs cargo test and smoke scripts from the current checkout. Distinguish these results when HEAD advances. Use a detached checkout for exact-source reruns. The 4de3038 host candidate excludes later IPC optimizations and synchronized tag dispatch.
 Check logs/native-<revision>-*/run.log against HEAD before repeating builds. Use logs/move-suite.log and move-trace.log for the latest full development run. Verify clipboard replacement repeatedly under load.

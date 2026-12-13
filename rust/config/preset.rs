@@ -259,6 +259,8 @@ pub enum AnimationCurve {
     Named(AnimationEasing),
 }
 
+mod timing;
+
 impl Default for AnimationCurve {
     fn default() -> Self {
         Self::Bezier([0.46, 1.0, 0.29, 0.99])

@@ -67,6 +67,7 @@ impl Desktop {
             floating,
             scratchpad: None,
             urgent: false,
+            focus_transition: Default::default(),
             effects: Default::default(),
             no_border: false,
             no_shadow: false,

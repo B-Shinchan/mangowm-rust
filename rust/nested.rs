@@ -214,7 +214,7 @@ pub(crate) fn run_with_readiness(
                 damage = OutputDamageTracker::from_output(&output);
                 last_lock_frame = desktop.session_lock.frame();
             }
-            let submitted = draw(
+            let (submitted, animating) = draw(
                 &mut backend,
                 &mut desktop,
                 &output,
@@ -229,7 +229,7 @@ pub(crate) fn run_with_readiness(
             if await_callback {
                 backend.window().request_redraw();
             }
-            redraw_pending = false;
+            redraw_pending = animating;
         }
         display.flush_clients()?;
     }
@@ -241,10 +241,11 @@ fn draw(
     output: &Output,
     damage: &mut OutputDamageTracker,
     elapsed: Duration,
-) -> Result<bool, Box<dyn Error>> {
+) -> Result<(bool, bool), Box<dyn Error>> {
+    let mut animating = false;
     let size = backend.window_size();
     if size.w <= 0 || size.h <= 0 {
-        return Ok(false);
+        return Ok((false, false));
     }
     desktop.space.refresh();
     desktop.popups.cleanup();
@@ -308,7 +309,7 @@ fn draw(
             );
             [0.0, 0.0, 0.0, 1.0]
         } else {
-            elements.extend(desktop.scene(renderer, output));
+            elements.extend(desktop.scene(renderer, output, &mut animating));
             elements.extend(
                 desktop
                     .layers
@@ -351,7 +352,7 @@ fn draw(
                 |_, _| Some(output.clone()),
             );
         }
-        return Ok(damaged);
+        return Ok((damaged, false));
     }
     for window in desktop.space.elements() {
         window.send_frame(output, elapsed, Some(Duration::ZERO), |_, _| {
@@ -359,7 +360,7 @@ fn draw(
         });
     }
     desktop.layers.send_frames(output, elapsed);
-    Ok(damaged)
+    Ok((damaged, animating))
 }
 
 #[cfg(test)]

@@ -983,6 +983,16 @@ impl NativeState {
         surface.frame_failures = surface.frame_failures.saturating_add(1);
         surface.needs_redraw = true;
         surface.drm_output.reset_buffers();
+        Self::schedule_frame(surface, node, crtc_handle, handle, delay);
+    }
+
+    fn schedule_frame(
+        surface: &mut OutputSurface,
+        node: DrmNode,
+        crtc_handle: crtc::Handle,
+        handle: &LoopHandle<'_, NativeState>,
+        delay: Duration,
+    ) {
         let timer = Timer::from_duration(delay);
         match handle.insert_source(timer, move |_, _, state| {
             state.scheduled_redraws.push((node, crtc_handle));
@@ -998,6 +1008,7 @@ impl NativeState {
         output: &Output,
         cursor_buffer: &MemoryRenderBuffer,
         renderer: &mut NativeRenderer<'a>,
+        animating: &mut bool,
     ) -> Vec<NativeRenderElements<'a>> {
         let mut elements = Vec::new();
         let output_scale = output.current_scale().fractional_scale();
@@ -1097,7 +1108,7 @@ impl NativeState {
             } else {
                 elements.extend(
                     desktop
-                        .scene(renderer, output)
+                        .scene(renderer, output, animating)
                         .into_iter()
                         .map(NativeRenderElements::Space),
                 );
@@ -1152,11 +1163,13 @@ impl NativeState {
         } else {
             gpu.renderer(&self.primary_node, &render_node, Fourcc::Argb8888)?
         };
+        let mut animating = false;
         let elements = Self::collect_output_elements(
             &self.desktop,
             &output,
             &self.cursor_buffer,
             &mut renderer,
+            &mut animating,
         );
 
         let backend = self.backends.get_mut(&node).expect("backend exists");
@@ -1198,7 +1211,7 @@ impl NativeState {
                         Ok(()) => {
                             surface.frame_failures = 0;
                             surface.pending_frame = true;
-                            surface.needs_redraw = false;
+                            surface.needs_redraw = animating;
                         }
                         Err(FrameError::EmptyFrame) => {
                             surface.needs_redraw = false;
@@ -1216,6 +1229,17 @@ impl NativeState {
                     surface.needs_redraw = false;
                     surface.frame_failures = 0;
                     send_frames_now = !surface.pending_frame;
+                    // The first sample may equal the previous frame. No flip means
+                    // no vblank callback, so wake once without resetting buffers.
+                    if animating && surface.retry_token.is_none() {
+                        Self::schedule_frame(
+                            surface,
+                            node,
+                            crtc_handle,
+                            handle,
+                            surface.frame_duration,
+                        );
+                    }
                 }
             }
             Err(err) => {

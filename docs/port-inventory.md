@@ -18,7 +18,7 @@ Branch: `main` (atop `work/integrated-native-rust` `2177460` and `main` `6ea3fda
 | Output loss and recovery | `ConnectorRetry`, `reconcile_output_pointer` | Bounded retry deadlines and synthetic last-output unplug and reconnect | Live HDMI, DRM page flips and VT recovery |
 | NixOS display manager | `programs.mango.manageSession` | Generated scripts with mock bus and service manager in `rust/test-login-session.sh` | Greeter login, shell startup and logout |
 | Wheel dispatch in `src/input/pointer.c` | `axisbind` in both formats and `rust/input.rs` | Shipped direction, mode, modifiers, actions and timeout rollover | Unbound forwarding and device-specific classification. Bound wheel verified under Xvfb at 93bf2ca |
-| Colors and effects in `src/draw` | Shared native and nested `rust/desktop/scene.rs` | Border geometry and config validation | Root, border, dimming and opacity pixels verified under Xvfb at 93bf2ca. Layered window shadows have geometry tests. Pending rounded corners, blur, layer shadows and transitions |
+| Colors and effects in `src/draw` | Shared native and nested `rust/desktop/scene.rs` | Border geometry and config validation | Root, border, dimming and opacity pixels verified under Xvfb at 93bf2ca. Layered window shadows have geometry tests. Rounded corners tested at 9c6c1e4. Pending blur and layer shadows |
 | Idle inhibition | `rust/protocols/idle.rs` | Input-only deadline test | Client lifecycle and real idle transitions |
 | Session lock | `rust/protocols/lock.rs` guarded by MANGO_TEST_SESSION_LOCK=1 for disposable tests only | Generation and output barrier unit test | Locker crash recovery, physical presentation, unlock, focus isolation and VT transitions. Unsafe to rely on for a live session |
 | Device grouping and the initial null device watch event in `src/ipc/ipc.c` | `mmsg get all-devices`, `mmsg watch all-devices`, `rust/backend/devices.rs` | `group_identity_is_distinct_from_model_and_types_are_unique`, `device_watch_starts_without_a_triggering_device` | Physical hotplug, repeated events over IPC and device rules |
@@ -92,8 +92,8 @@ No upstream C source files are compiled or linked into the Cargo/Nix Rust build 
 
 | Upstream C / Header | Upstream Behavior | Rust Replacement | Verification Evidence | Status & Gaps |
 | :--- | :--- | :--- | :--- | :--- |
-| `src/animation/{common,client,layer,tag}.c`, `include/mango/animation/*.h` | Bezier easing curves (`animation_curve_*`), open/move/close/tag/focus/opacity transitions | — | None | **Pending**. |
-| `src/draw` and SceneFX | Visual effects and text | `rust/desktop/scene.rs` shared by native and nested backends | Border ring, focus colors, layered shadows, opacity and dim overlays | Blur, rounded corners, animation and bar rendering remain open. Validate shadow pixels on the host. |
+| `src/animation/{common,client,layer,tag}.c`, `include/mango/animation/*.h` | Bezier easing curves (`animation_curve_*`), open/move/close/tag/focus/opacity transitions | rust/config/preset/timing.rs, rust/desktop/scene/focus.rs and both render loops | 32 named curves against C, both config formats, nested transition pixels and reversal tests | **Partial**. Focus opacity, dimming and border interpolation integrated. Open, move, close, layer, tag and overview transitions and physical frame pacing remain open. |
+| `src/draw` and SceneFX | Visual effects and text | `rust/desktop/scene.rs` shared by native and nested backends | Border ring, focus colors, layered shadows, opacity and dim overlays | Rounded corners and focus transitions have nested pixel checks. Blur, other animations and bar rendering remain open. Validate shadow pixels on the host. |
 
 ---
 

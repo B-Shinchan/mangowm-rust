@@ -3,6 +3,12 @@ title: Animations
 description: Configure smooth transitions for windows and layers.
 ---
 
+## Rust implementation status
+
+The native and nested renderers use `animation_duration_move` and `animation_curve_move` for changes to visible tiled window positions and sizes within one output. A new action starts from the last displayed rectangle. Set the duration to zero for immediate placement. Interactive dragging, floating placement and fullscreen entry bypass this transition.
+
+Window opening fades, focus transitions and selected layer opening fades also run in Rust. The remaining upstream options below describe the target behavior. Full open and close geometry effects, tag transitions, overview and background blur are incomplete.
+
 ## Enabling Animations
 
 mangowm supports animations for both standard windows and layer shell surfaces (like bars and notifications).

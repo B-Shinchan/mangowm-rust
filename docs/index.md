@@ -3,11 +3,11 @@ title: Introduction
 description: Documentation hub for Mango Rust, a safe-Rust port of the Mango Wayland compositor.
 ---
 
-**Mango Rust** ([`B-Shinchan/mangowm-rust`](https://github.com/B-Shinchan/mangowm-rust)) is an experimental, safe-Rust (`#![forbid(unsafe_code)]`) port of the [Mango Wayland compositor](https://github.com/mangowm/mango) built on [Smithay](https://github.com/Smithay/smithay). It targets upstream Mango `0.19.13` semantics (`da23e6ce9eb0a3f13ceb0c609824fe19c815d638` plus follow-ups [`b9406ce`](https://github.com/mangowm/mango/commit/b9406ce4e5d32e4adad23188b1ac53ce6a4a6379) and [`24fbf2e`](https://github.com/mangowm/mango/commit/24fbf2e47652b088f2ea106b9a0cc8648352938b)).
+**Mango Rust** ([`B-Shinchan/mangowm-rust`](https://github.com/B-Shinchan/mangowm-rust)) is an experimental, safe-Rust (`#![forbid(unsafe_code)]`) port of the [Mango Wayland compositor](https://github.com/mangowm/mango) built on [Smithay](https://github.com/Smithay/smithay). It targets upstream Mango `0.19.15` semantics (`da23e6ce9eb0a3f13ceb0c609824fe19c815d638` plus follow-ups [`b9406ce`](https://github.com/mangowm/mango/commit/b9406ce4e5d32e4adad23188b1ac53ce6a4a6379) and [`24fbf2e`](https://github.com/mangowm/mango/commit/24fbf2e47652b088f2ea106b9a0cc8648352938b)).
 
 > [!WARNING]
 > **Pre-release alpha (`0.1.0-alpha.1`) — not production-ready.**
-> Mango Rust is not yet at feature parity with upstream C Mango `0.19.13`. Screen capture, production session locking, background blur, full animations, overview modes, and full multi-monitor hardware validation are still incomplete or unimplemented. Start with a nested test before trying a native session.
+> Mango Rust is not yet at feature parity with upstream C Mango `0.19.15`. Screen capture, production session locking, background blur, full animations, overview modes, and full multi-monitor hardware validation are still incomplete or unimplemented. Start with a nested test before trying a native session.
 
 ## Public Guides
 
@@ -24,7 +24,7 @@ description: Documentation hub for Mango Rust, a safe-Rust port of the Mango Way
 
 ## Engineering & Status Records
 
-- **[Port Inventory](port-inventory.md)** — Subsystem-by-subsystem mapping against Mango `0.19.13`
+- **[Port Inventory](port-inventory.md)** — Subsystem-by-subsystem mapping against Mango `0.19.15`
 - **[Project State](PROJECT-STATE.md)** — Latest host and CI checkpoints
 - **[Engineering Log](ENGINEERING-LOG.md)** — Detailed chronological build and test logs
 - **[Handoff](HANDOFF.md)** & **[Host Verification](host-verification.md)** — Verification procedures and open hardware items

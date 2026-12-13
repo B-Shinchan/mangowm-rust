@@ -1,5 +1,7 @@
 # Continuation
 
+Latest checkpoint, 13 December 2026. Preserve the active Mango session on generation 223 and the Niri fallback. The host flake still selects 336e71c. Rebuilding that pin cannot deploy 869d665. Verify the candidate package before an attended switch. Test physical multi-output frame callbacks, motion under rapid layout changes, input while resizing and clean VT release. Remaining priorities include real background blur, full tag and open/close transitions, layout-specific resize weights and pending dispatcher actions. See the latest engineering entry for evidence. Earlier notes are historical.
+
 Preserve Niri on generation 222. Do not reinstall acef5f5. The last Mango shutdown reported DRM restore permission denied. Recheck shutdown, VT return, device release and hotplug with the newer lifetime changes only in an attended hardware test. See logs/seat-suite.log and seat-smoke.log in the parent workspace.
 
 The pending capture work needs lock and capture-shield isolation before publishing a capture global. The current portal backend failed at startup. Keep validation on synthetic surfaces. The acef5f5 detached candidate excludes the later layer fades. Layer pixel checks are in verified-acef5f5-*/extra/layer-final against the newer development binary.

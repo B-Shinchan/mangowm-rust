@@ -1,5 +1,7 @@
 # Project state · 13 December 2026
 
+Current checkpoint, 13 December 2026. Generation 223 is booted. Native Mango runs the jg6zbfn0 package associated with 336e71c. The newer geometry implementation at 869d665 has passed nested tests only. Earlier generation and session notes below are historical.
+
 Generation 222 booted the acef5f5 system. Niri is active. Mango previously ran on this boot and logged a DRM state restore failure during shutdown. The later layer and DRM lifetime changes are outside this system.
 
 The active wlroots portal backend failed at startup because both capture protocols are absent. Main now supports upper-layer opening fades and ordered namespace rules. The system candidate at acef5f5 predates these layer changes.

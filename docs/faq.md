@@ -5,7 +5,7 @@ description: Frequently asked questions, limitations, and troubleshooting for Ma
 
 ### Is Mango Rust ready for daily or production use?
 
-No. Mango Rust (`0.1.0-alpha.1`) is a pre-release alpha port of upstream Mango `0.19.13` and is **not** at feature parity or production-ready. Core tag/layout management, bindings, `mmsg` IPC, `mangonag`, and nested Winit execution are active, while native hardware multi-monitor/hotplug/VT recovery, capture, production session locking, blur, and full animations remain incomplete or under verification. See [Scope and Status](../README.md#what-works-today) and the [port inventory](port-inventory.md).
+No. Mango Rust (`0.1.0-alpha.1`) is a pre-release alpha port of upstream Mango `0.19.15` and is **not** at feature parity or production-ready. Core tag/layout management, bindings, `mmsg` IPC, `mangonag`, and nested Winit execution are active, while native hardware multi-monitor/hotplug/VT recovery, capture, production session locking, blur, and full animations remain incomplete or under verification. See [Scope and Status](../README.md#what-works-today) and the [port inventory](port-inventory.md).
 
 ---
 
@@ -21,7 +21,7 @@ Those subsystems are not yet ready in Mango Rust:
 
 ### Why does `mango -p` reject my upstream Mango config or warn about `unapplied_options`?
 
-Upstream C Mango `0.19.13` parses numbers with `atoi`/`atof` (coercing bad tokens to `0`) and silently clamps out-of-range settings. Mango Rust intentionally rejects malformed numbers, out-of-range values, unknown keysyms or modifiers, malformed `spawn` quoting, empty TOML binding actions (`"MOD+K" = ""`), and binding conflicts with exact `file:line` error diagnostics.
+Upstream C Mango `0.19.15` parses numbers with `atoi`/`atof` (coercing bad tokens to `0`) and silently clamps out-of-range settings. Mango Rust intentionally rejects malformed numbers, out-of-range values, unknown keysyms or modifiers, malformed `spawn` quoting, empty TOML binding actions (`"MOD+K" = ""`), and binding conflicts with exact `file:line` error diagnostics.
 
 If a valid upstream option parses cleanly but prints in the `unapplied_options` summary, that key is recognized by the schema but its runtime subsystem is not yet wired. See the [port inventory](port-inventory.md) for current option and subsystem status.
 

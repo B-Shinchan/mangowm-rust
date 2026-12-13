@@ -2,7 +2,7 @@
 
 Mango Rust is an experimental Wayland compositor built with [Smithay](https://github.com/Smithay/smithay). It brings the tag-based desktop, tiling layouts and configuration of [MangoWM](https://github.com/mangowm/mango) to native Rust. The compositor, IPC client and notification utility share one Cargo package and forbid unsafe code in first-party Rust.
 
-**Alpha software.** Native sessions have run on NixOS with AMD graphics. The port targets Mango 0.19.13 and remains incomplete. Keep a working desktop available and start with a nested session. Screen sharing, screenshots through the portal and production session locking are unavailable.
+**Alpha software.** Native sessions have run on NixOS with AMD graphics. The port targets Mango 0.19.15 and remains incomplete. Keep a working desktop available and start with a nested session. Screen sharing, screenshots through the portal and production session locking are unavailable.
 
 [Installation](docs/installation.md) · [Quick start](docs/quick-start.md) · [Troubleshooting](docs/faq.md) · [Port inventory](docs/port-inventory.md) · [Documentation](docs/index.md)
 
@@ -26,7 +26,7 @@ With the nested window focused, use **Ctrl+1–9** to switch tags, **Super+N** t
 | Desktop | 14 selectable layouts, per-output tags, directional focus, floating, fullscreen, maximize and minimize | Exact geometry in edge cases, window groups, swallowing and overview |
 | Input and configuration | Keyboard, mouse and wheel bindings, XKB, configuration checks, reload and selected runtime options | Full gesture, device and monitor rule coverage |
 | Applications | Wayland, optional XWayland, layer-shell panels, primary selection and clipboard bridging | Broader X11 compatibility, capture and complete shell integration |
-| Rendering | DRM/KMS and nested rendering, rounded corners, borders, opening fades and focus transitions | Blur, remaining geometry transitions and multi-display hardware validation |
+| Rendering | DRM/KMS and nested rendering, rounded corners, inset tiled borders, animated tiled movement and resizing, opening fades and focus transitions | Blur, remaining geometry transitions and multi-display hardware validation |
 | Utilities | JSON queries, watches and dispatch through `mmsg`, layer-shell notifications through `mangonag` | Full CLI and IPC parity |
 
 The [source inventory](docs/port-inventory.md) separates implemented paths from runtime evidence. See the [engineering log](docs/ENGINEERING-LOG.md) for tested revisions and hardware limits.

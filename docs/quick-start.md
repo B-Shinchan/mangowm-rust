@@ -32,7 +32,7 @@ mousebind=SUPER,btn_right,moveresize,curresize
 ```
 
 > [!NOTE]
-> Mango Rust validates values strictly. Unlike upstream C Mango `0.19.13`, invalid numbers, out-of-range values, unknown keysyms, or empty binding actions cause `-p` validation to fail with exact `file:line` diagnostics. Recognized upstream options whose subsystems are not yet implemented are accepted and listed under `unapplied_options`.
+> Mango Rust validates values strictly. Unlike upstream C Mango `0.19.15`, invalid numbers, out-of-range values, unknown keysyms, or empty binding actions cause `-p` validation to fail with exact `file:line` diagnostics. Recognized upstream options whose subsystems are not yet implemented are accepted and listed under `unapplied_options`.
 
 ## 2. Validate Your Configuration
 
@@ -113,5 +113,5 @@ Run `mmsg --help` and `mangonag --help` (or check [`mmsg/mmsg.1.in`](../mmsg/mms
 
 - [Installation Guide](installation.md) — NixOS modules, DankMaterialShell setup, and source builds
 - [FAQ & Troubleshooting](faq.md) — Strict config diagnostics, XWayland/clipboard notes, NixOS EGL issues, and VT recovery
-- [Port Inventory](port-inventory.md) — Detailed feature matrix against upstream Mango `0.19.13`
+- [Port Inventory](port-inventory.md) — Detailed feature matrix against upstream Mango `0.19.15`
 - [Project README](../README.md) — Architecture module map and contribution guidelines

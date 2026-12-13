@@ -94,6 +94,7 @@ pub(crate) struct ClientWindow {
     pub(crate) floating: bool,
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
+    pending_open: Option<crate::config::preset::AnimationEffectType>,
     opening: std::cell::Cell<Option<std::time::Instant>>,
     motion: scene::motion::Motion,
     focus_transition: std::cell::Cell<Option<scene::focus::Transition>>,
@@ -401,6 +402,7 @@ impl Desktop {
             floating: false,
             scratchpad: None,
             urgent: false,
+            pending_open: None,
             opening: Default::default(),
             motion: Default::default(),
             focus_transition: Default::default(),
@@ -545,11 +547,8 @@ impl Desktop {
         entry.no_shadow = false;
         entry.motion.reset();
         entry.focus_transition.set(None);
-        let cfg = &self.config.layout;
-        entry.opening.set(
-            (cfg.animations && cfg.animation_fade_in && cfg.animation_duration_open > 0)
-                .then(std::time::Instant::now),
-        );
+        entry.pending_open = Some(self.config.layout.animation_type_open);
+        entry.opening.set(None);
         entry.focused_opacity = None;
         entry.unfocused_opacity = None;
         let mut rule_floating: Option<bool> = None;
@@ -600,6 +599,9 @@ impl Desktop {
             }
             if let Some(value) = rule.no_animation {
                 entry.no_animation = value;
+            }
+            if let Some(effect) = rule.animation_type_open {
+                entry.pending_open = Some(effect);
             }
             if let Some(value) = rule.no_fade_in {
                 entry.no_fade_in = value;

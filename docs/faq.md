@@ -15,7 +15,7 @@ Those subsystems are not yet ready in Mango Rust:
 
 - **Screen capture & portals:** `ext-image-copy-capture-v1` and `zwlr-screencopy-manager-v1` are not published yet, so `xdg-desktop-portal-wlr` fails to find a capture backend for ScreenCast and Screenshot requests.
 - **Session locking:** `ext-session-lock-v1` in [`rust/protocols/lock.rs`](../rust/protocols/lock.rs) is disabled by default and gated behind `MANGO_TEST_SESSION_LOCK=1` strictly for isolated disposable testing. Do not rely on it to lock a live session.
-- **Blur and animation** work for selected effects. [Wallpaper blur](visuals/effects.md#blur) needs a background-layer wallpaper and a translucent window. Tiled position and size transitions, opening fades and focus changes are implemented. Layer blur, live backdrop sampling and full tag transitions remain pending.
+- **Blur and animation** work for selected effects. [Wallpaper blur](visuals/effects.md#blur) needs a background-layer wallpaper and a translucent window. Tiled position and size transitions, opening slides, zooms, fades and focus changes are implemented. Layer blur, live backdrop sampling and full tag transitions remain pending.
 
 ---
 
@@ -92,7 +92,7 @@ Mixing a standalone flake build of Mango Rust with `/run/opengl-driver` from a d
 
 ### Can I run DankMaterialShell with Mango Rust?
 
-Partly. Mango Rust provides `zwlr_layer_shell_v1` for panels/launchers and `ext_data_control_manager_v1` / `zwlr_data_control_manager_v1` for same-UID clipboard tools, and you can start `dms` with `exec_once=env -u NIRI_SOCKET dms run` as shown in [DankMaterialShell in a Mango session](installation.md#dankmaterialshell-in-a-mango-session). However, gamma control, output management, screen capture, production session locking, and niri-specific controls are missing or incomplete.
+Partly. Mango Rust provides `zwlr_layer_shell_v1` for panels/launchers and `ext_data_control_manager_v1` / `zwlr_data_control_manager_v1` for same-UID clipboard tools, and you can start `dms` with `exec_once=env -u NIRI_SOCKET dms run` as shown in [DankMaterialShell in a Mango session](installation.md#dankmaterialshell-in-a-mango-session). Native outputs with readable DRM gamma tables support `zwlr_gamma_control_manager_v1` for same-user clients. In Dux Shell check `dms ipc call night status`. A nested instance cannot control the host monitor. Output management, screen capture, production session locking, and niri-specific controls are missing or incomplete.
 
 ---
 

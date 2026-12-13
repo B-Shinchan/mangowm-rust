@@ -316,12 +316,36 @@ impl Desktop {
                 } else {
                     entry.content_geometry.loc
                 };
-                if layout_config.animations
+                let animate =
+                    layout_config.animations && !entry.no_animation && self.drag.is_none();
+                if let Some(effect) = entry.pending_open.take() {
+                    if animate
+                        && layout_config.animation_duration_open != 0
+                        && effect != crate::config::preset::AnimationEffectType::None
+                        && entry.presentation != Presentation::Fullscreen
+                        && output_bounds.overlaps(entry.content_geometry)
+                    {
+                        if layout_config.animation_fade_in && !entry.no_fade_in {
+                            entry.opening.set(Some(now));
+                        }
+                        entry.motion.open(
+                            now,
+                            effect,
+                            entry.content_geometry,
+                            bounds,
+                            output_bounds,
+                            layout_config.zoom_initial_ratio,
+                        );
+                    }
+                } else if animate
+                    && entry.motion.active()
+                    && previous == Some(entry.content_geometry)
+                {
+                    // A repeated configure during opening must not cancel or restart it.
+                } else if animate
                     && layout_config.animation_duration_move != 0
-                    && !entry.no_animation
                     && !entry.floating
                     && entry.presentation == Presentation::Tiled
-                    && self.drag.is_none()
                     && previous.is_some_and(|p| output_bounds.contains(p.loc))
                     && output_bounds.contains(position)
                 {

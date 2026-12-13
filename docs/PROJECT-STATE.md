@@ -1,5 +1,9 @@
 # Project state · 13 December 2026
 
+13 December 2026. Native gamma leases landed in d5097db. Window openings now use the configured geometry, duration and easing. Generation 224 still runs 77f6507. Test the new native package after a user-controlled boot. Check Dux Night Light status and restoration, opening motion, and the updated 14 layout bindings on physical input. Keep generation 224 and Niri available.
+
+Earlier checkpoints follow.
+
 13 December 2026. Generation 224 runs 77f6507. The live profile accepted a shortcut update through load_config_file. A separate nested test exercised all 14 direct selections and both cycle keys with three windows. Hardware keystrokes and the new geometry changes still require native validation.
 
 Earlier checkpoints follow.

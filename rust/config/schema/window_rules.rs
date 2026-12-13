@@ -101,12 +101,6 @@ const UNSUPPORTED_WINDOW_RULE_FIELDS: &[(&str, &str, WindowRuleValueKind, &str)]
         DEFER_WIN_RULE_VISUAL,
     ),
     (
-        "animation_type_open",
-        "window_rule.animation_type_open",
-        WindowRuleValueKind::NonEmpty,
-        DEFER_WIN_RULE_VISUAL,
-    ),
-    (
         "animation_type_close",
         "window_rule.animation_type_close",
         WindowRuleValueKind::NonEmpty,
@@ -205,6 +199,7 @@ pub(crate) fn parse_window_rule_pairs(
     let mut no_focus: Option<bool> = None;
     let mut no_border: Option<bool> = None;
     let mut no_animation: Option<bool> = None;
+    let mut animation_type_open = None;
     let mut no_fade_in: Option<bool> = None;
     let mut no_blur: Option<bool> = None;
     let mut no_radius: Option<bool> = None;
@@ -233,6 +228,10 @@ pub(crate) fn parse_window_rule_pairs(
         let line = field.line;
         let raw_line = field.raw_line;
         match key {
+            "animation_type_open" => {
+                animation_type_open = super::open_effect(val, file, line, raw_line, errors);
+                has_error |= animation_type_open.is_none();
+            }
             "app_id" => match Regex::new(val) {
                 Ok(re) => {
                     app_id = Some(val.to_owned());
@@ -464,6 +463,7 @@ pub(crate) fn parse_window_rule_pairs(
                 no_focus,
                 no_border,
                 no_animation,
+                animation_type_open,
                 no_fade_in,
                 no_blur,
                 no_radius,

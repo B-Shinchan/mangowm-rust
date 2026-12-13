@@ -139,7 +139,7 @@ bindn=SUPER,space,spawn,dms ipc call spotlight toggle
 bindn=SUPER+SHIFT,e,quit
 ```
 
-Validate with `mango -p -c /path/to/config.conf`, verify `dms` and `qs` are on the session `PATH`, and test nested first. Missing gamma control (`wlr-gamma-control`), output management, screen capture, production session locking, and niri-specific workspace/overview controls are expected limitations right now ([DMS compositor setup](https://duxlabs.dev/docs/dms/compositors)).
+Validate with `mango -p -c /path/to/config.conf`, verify `dms` and `qs` are on the session `PATH`, and test nested first. For Dux Night Light, use a native session and check `dms ipc call night status`. Gamma control requires a usable DRM gamma ramp and one exclusive controller per output. Physical toggle and restoration need verification on each driver. Output management, screen capture, production session locking, and niri-specific workspace/overview controls are expected limitations right now ([DMS compositor setup](https://duxlabs.dev/docs/dms/compositors)).
 
 ---
 

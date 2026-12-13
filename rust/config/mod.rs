@@ -77,6 +77,9 @@ pub struct LayoutConfig {
     pub monocle_no_border: bool,
     pub no_border_when_single: bool,
     pub animation_fade_in: bool,
+    pub animation_type_open: preset::AnimationEffectType,
+    pub animation_curve_open: preset::AnimationCurve,
+    pub zoom_initial_ratio: f32,
     pub animation_duration_open: u32,
     pub fade_in_begin_opacity: f32,
     pub animation_curve_opacity_fade_in: preset::AnimationCurve,
@@ -167,6 +170,9 @@ impl Default for LayoutConfig {
             monocle_no_border: false,
             no_border_when_single: false,
             animation_fade_in: true,
+            animation_type_open: preset::AnimationEffectType::Slide,
+            animation_curve_open: Default::default(),
+            zoom_initial_ratio: 0.4,
             animation_duration_open: 400,
             fade_in_begin_opacity: 0.5,
             animation_curve_opacity_fade_in: Default::default(),
@@ -278,6 +284,7 @@ pub struct WindowRuleConfig {
     pub no_focus: Option<bool>,
     pub no_border: Option<bool>,
     pub no_animation: Option<bool>,
+    pub animation_type_open: Option<preset::AnimationEffectType>,
     pub no_fade_in: Option<bool>,
     pub no_blur: Option<bool>,
     pub no_radius: Option<bool>,
@@ -309,6 +316,7 @@ impl PartialEq for WindowRuleConfig {
             && self.no_focus == other.no_focus
             && self.no_border == other.no_border
             && self.no_animation == other.no_animation
+            && self.animation_type_open == other.animation_type_open
             && self.no_fade_in == other.no_fade_in
             && self.no_blur == other.no_blur
             && self.no_radius == other.no_radius

@@ -67,6 +67,7 @@ impl Desktop {
             floating,
             scratchpad: None,
             urgent: false,
+            pending_open: None,
             opening: Default::default(),
             motion: Default::default(),
             focus_transition: Default::default(),

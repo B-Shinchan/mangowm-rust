@@ -54,7 +54,7 @@ pub(crate) struct GlobalOptionSpec {
 }
 
 const DEFER_ANIMATION: OptionHandling =
-    OptionHandling::Deferred("open geometry, close, layer and tag animations are pending");
+    OptionHandling::Deferred("close, layer and tag animations are pending");
 const DEFER_WM: OptionHandling =
     OptionHandling::Deferred("advanced focus/workspace/scratchpad/bar behavior is pending");
 const DEFER_RENDER: OptionHandling =
@@ -143,7 +143,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("animation_type_open", DEFER_ANIMATION),
+    opt!("animation_type_open", OptionHandling::Applied),
     opt!("animation_type_close", DEFER_ANIMATION),
     opt!("layer_animation_type_open", OptionHandling::Applied),
     opt!("layer_animation_type_close", DEFER_ANIMATION),
@@ -158,7 +158,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         GlobalValueKind::BoolInt
     ),
     opt!("tag_animation_direction", DEFER_ANIMATION),
-    opt!("zoom_initial_ratio", DEFER_ANIMATION),
+    opt!("zoom_initial_ratio", OptionHandling::Applied),
     opt!("zoom_end_ratio", DEFER_ANIMATION),
     opt!("fade_in_begin_opacity", OptionHandling::Applied),
     opt!("fade_out_begin_opacity", DEFER_ANIMATION),
@@ -186,7 +186,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "animation_curve_open",
-        DEFER_ANIMATION,
+        OptionHandling::Applied,
         GlobalValueKind::CurveOrEasing
     ),
     opt!(
@@ -1116,6 +1116,28 @@ fn apply_keyboard_option(
     true
 }
 
+fn open_effect(
+    value: &str,
+    file: &str,
+    line: usize,
+    raw_line: &str,
+    errors: &mut ConfigErrorStore,
+) -> Option<crate::config::preset::AnimationEffectType> {
+    use crate::config::preset::AnimationEffectType as Effect;
+    match Effect::from_config_str(value) {
+        Effect::Unknown | Effect::Unset => {
+            errors.record_error(
+                Some(file),
+                line,
+                Some(raw_line),
+                "animation_type_open expects slide, zoom, fade or none".to_owned(),
+            );
+            None
+        }
+        effect => Some(effect),
+    }
+}
+
 fn apply_layout_option(
     layout: &mut LayoutConfig,
     key: &str,
@@ -1300,6 +1322,16 @@ fn apply_layout_option(
                 }
             }
         }
+        "animation_type_open" => {
+            if let Some(effect) = open_effect(trimmed, file, line, raw_line, errors) {
+                layout.animation_type_open = effect;
+            }
+        }
+        "zoom_initial_ratio" => {
+            if let Some(v) = parse_ranged_f32(key, trimmed, 0.1, 1., file, line, raw_line, errors) {
+                layout.zoom_initial_ratio = v;
+            }
+        }
         "fade_in_begin_opacity" => {
             if let Some(v) = parse_ranged_f32(key, trimmed, 0., 1., file, line, raw_line, errors) {
                 layout.fade_in_begin_opacity = v;
@@ -1317,9 +1349,14 @@ fn apply_layout_option(
                 }
             }
         }
-        "animation_curve_move" | "animation_curve_focus" | "animation_curve_opacity_fade_in" => {
+        "animation_curve_open"
+        | "animation_curve_move"
+        | "animation_curve_focus"
+        | "animation_curve_opacity_fade_in" => {
             if let Some(curve) = AnimationCurve::parse(trimmed) {
-                if key == "animation_curve_move" {
+                if key == "animation_curve_open" {
+                    layout.animation_curve_open = curve;
+                } else if key == "animation_curve_move" {
                     layout.animation_curve_move = curve;
                 } else if key == "animation_curve_focus" {
                     layout.animation_curve_focus = curve;

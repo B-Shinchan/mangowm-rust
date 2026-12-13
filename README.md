@@ -26,7 +26,7 @@ With the nested window focused, use **Ctrl+1–9** to switch tags, **Super+N** t
 | Desktop | 14 selectable layouts, per-output tags, directional focus, floating, fullscreen, maximize and minimize | Exact geometry in edge cases, window groups, swallowing and overview |
 | Input and configuration | Keyboard, mouse and wheel bindings, XKB, configuration checks, reload and selected runtime options | Full gesture, device and monitor rule coverage |
 | Applications | Wayland, optional XWayland, layer-shell panels, primary selection and clipboard bridging | Broader X11 compatibility, capture and complete shell integration |
-| Rendering | DRM/KMS and nested rendering, rounded corners, inset tiled borders, animated tiled movement and resizing, opening fades, focus transitions and [wallpaper blur](docs/visuals/effects.md#blur) | Layer and live background blur, remaining geometry transitions and multi-display hardware validation |
+| Rendering | DRM/KMS and nested rendering, rounded corners, inset tiled borders, animated tiled movement and resizing, [opening slides, zooms and fades](docs/visuals/animations.md), focus transitions and [wallpaper blur](docs/visuals/effects.md#blur) | Layer and live background blur, remaining geometry transitions and multi-display hardware validation |
 | Utilities | JSON queries, watches and dispatch through `mmsg`, layer-shell notifications through `mangonag` | Full CLI and IPC parity |
 
 The [source inventory](docs/port-inventory.md) separates implemented paths from runtime evidence. See the [engineering log](docs/ENGINEERING-LOG.md) for tested revisions and hardware limits.

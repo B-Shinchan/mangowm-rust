@@ -1,6 +1,6 @@
 //! Tiled placement changes are committed immediately. Animate the scene
 //! rectangle so clients receive one configure and navigation uses final geometry.
-use crate::config::LayoutConfig;
+use crate::config::{LayoutConfig, preset::AnimationEffectType as Effect};
 use smithay::utils::{Logical, Rectangle};
 use std::{cell::Cell, time::Instant};
 
@@ -8,6 +8,7 @@ type Geometry = Rectangle<i32, Logical>;
 
 #[derive(Clone, Copy)]
 struct Slide {
+    opening: bool,
     start: Instant,
     from: Geometry,
     target: Geometry,
@@ -30,6 +31,58 @@ impl Motion {
         self.0.get().map_or(target, |slide| slide.shown)
     }
 
+    pub(crate) fn open(
+        &self,
+        now: Instant,
+        effect: Effect,
+        target: Geometry,
+        work: Geometry,
+        output: Geometry,
+        ratio: f32,
+    ) {
+        let mut from = target;
+        match effect {
+            Effect::Slide => {
+                // Mango chooses the nearest usable edge, with vertical ties.
+                // The starting rectangle is outside the full monitor, including panels.
+                let center = target.loc - work.loc;
+                let x = center.x + target.size.w / 2;
+                let y = center.y + target.size.h / 2;
+                let right = work.size.w - x;
+                let bottom = work.size.h - y;
+                if x.min(right) < y.min(bottom) {
+                    from.loc.x = output.loc.x
+                        + if x <= right {
+                            -target.size.w
+                        } else {
+                            output.size.w
+                        };
+                } else {
+                    from.loc.y = output.loc.y
+                        + if y <= bottom {
+                            -target.size.h
+                        } else {
+                            output.size.h
+                        };
+                }
+            }
+            Effect::Zoom => {
+                from.size.w = ((target.size.w as f32 * ratio) as i32).max(1);
+                from.size.h = ((target.size.h as f32 * ratio) as i32).max(1);
+                from.loc.x += (target.size.w - from.size.w) / 2;
+                from.loc.y += (target.size.h - from.size.h) / 2;
+            }
+            _ => {}
+        }
+        self.0.set((from != target).then_some(Slide {
+            opening: true,
+            start: now,
+            from,
+            target,
+            shown: from,
+        }));
+    }
+
     pub(crate) fn retarget(&self, now: Instant, previous: Option<Geometry>, target: Geometry) {
         let Some(previous) = previous else {
             return self.reset();
@@ -40,6 +93,7 @@ impl Motion {
         // Retarget from the last displayed frame, even across rapid actions.
         let from = self.geometry(previous);
         self.0.set((from != target).then_some(Slide {
+            opening: false,
             start: now,
             from,
             target,
@@ -52,12 +106,17 @@ impl Motion {
             return false;
         };
         let elapsed = now.saturating_duration_since(slide.start).as_secs_f64() * 1000.;
-        let duration = f64::from(cfg.animation_duration_move);
+        let (duration, curve) = if slide.opening {
+            (cfg.animation_duration_open, cfg.animation_curve_open)
+        } else {
+            (cfg.animation_duration_move, cfg.animation_curve_move)
+        };
+        let duration = f64::from(duration);
         if !cfg.animations || elapsed >= duration {
             self.reset();
             return false;
         }
-        let t = cfg.animation_curve_move.sample(elapsed / duration);
+        let t = curve.sample(elapsed / duration);
         let interpolate =
             |a: i32, b: i32| (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as i32;
         let (a, b) = (slide.from, slide.target);
@@ -79,6 +138,69 @@ mod tests {
     use super::*;
     use crate::config::MangoConfig;
     use std::time::Duration;
+
+    #[test]
+    fn open_uses_work_area_for_direction_and_output_for_origin() {
+        let now = Instant::now();
+        let m = Motion::default();
+        let output = Geometry::new((-1200, 50).into(), (1200, 900).into());
+        let work = Geometry::new((-1200, 100).into(), (1200, 850).into());
+        for (x, y, ox, oy) in [
+            (-1190, 400, -1400, 400),
+            (-210, 400, 0, 400),
+            (-700, 110, -700, -50),
+            (-700, 840, -700, 950),
+        ] {
+            let target = Geometry::new((x, y).into(), (200, 100).into());
+            m.open(now, Effect::Slide, target, work, output, 0.4);
+            assert_eq!(m.geometry(target).loc, (ox, oy).into());
+        }
+    }
+
+    #[test]
+    fn zoom_keeps_center_and_uses_its_own_curve_and_duration() {
+        let mut config = MangoConfig::default();
+        config
+            .apply_runtime_option("animation_type_open", "zoom")
+            .unwrap();
+        config
+            .apply_runtime_option("animation_curve_open", "linear")
+            .unwrap();
+        config
+            .apply_runtime_option("animation_duration_open", "200")
+            .unwrap();
+        config
+            .apply_runtime_option("zoom_initial_ratio", "0.4")
+            .unwrap();
+        config
+            .apply_runtime_option("animation_duration_move", "0")
+            .unwrap();
+        let now = Instant::now();
+        let m = Motion::default();
+        let target = Geometry::new((20, 40).into(), (400, 200).into());
+        m.open(
+            now,
+            config.layout.animation_type_open,
+            target,
+            target,
+            target,
+            config.layout.zoom_initial_ratio,
+        );
+        assert_eq!(
+            m.geometry(target),
+            Geometry::new((140, 100).into(), (160, 80).into())
+        );
+        assert!(m.advance(now + Duration::from_millis(100), &config.layout));
+        assert_eq!(
+            m.geometry(target),
+            Geometry::new((80, 70).into(), (280, 140).into())
+        );
+        assert!(!m.advance(now + Duration::from_millis(200), &config.layout));
+        for effect in [Effect::Fade, Effect::None] {
+            m.open(now, effect, target, target, target, 0.4);
+            assert!(!m.active());
+        }
+    }
 
     #[test]
     fn move_retargets_from_presented_position_and_ignores_duplicate_arrangements() {

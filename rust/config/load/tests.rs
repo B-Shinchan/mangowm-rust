@@ -89,6 +89,9 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
             animation_curve_opacity_fade_in: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
             ]),
+            animation_curve_open: crate::config::preset::AnimationCurve::Bezier([
+                0.46, 1., 0.29, 1.
+            ]),
             animation_curve_move: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
             ]),
@@ -951,11 +954,17 @@ offset_x = 20
     assert_eq!(conf.window_rules[0].width, Some(800.));
     assert_eq!(conf.window_rules[0].height, Some(600.));
     assert_eq!(conf.window_rules[1].no_border, Some(true));
+    assert!(
+        conf.window_rules.iter().any(
+            |r| r.animation_type_open == Some(crate::config::preset::AnimationEffectType::Zoom)
+        )
+    );
     assert_eq!(conf.window_rules[3].offset_x, Some(20));
     for applied_key in [
         "window_rule.width",
         "window_rule.height",
         "window_rule.offset_x",
+        "window_rule.animation_type_open",
         "window_rule.no_border",
     ] {
         assert!(
@@ -964,7 +973,6 @@ offset_x = 20
         );
     }
     for expected_key in [
-        "window_rule.animation_type_open",
         "window_rule.global_key_binding",
         "window_rule.is_named_scratchpad",
         "window_rule.monitor",

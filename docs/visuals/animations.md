@@ -7,7 +7,9 @@ description: Configure smooth transitions for windows and layers.
 
 The native and nested renderers use `animation_duration_move` and `animation_curve_move` for changes to visible tiled window positions and sizes within one output. A new action starts from the last displayed rectangle. Set the duration to zero for immediate placement. Interactive dragging, floating placement and fullscreen entry bypass this transition.
 
-Window opening fades, focus transitions and selected layer opening fades also run in Rust. The remaining upstream options below describe the target behavior. Full open and close geometry effects, tag transitions, overview and layer and live backdrop blur are incomplete.
+For a newly visible window, `animation_type_open=slide` starts outside the nearest monitor edge. Mango chooses that edge from the usable work area. `zoom` starts at `zoom_initial_ratio` (default 0.4) around the window center. `fade` keeps the final geometry, and `none` suppresses both effects. Window rules can override the opening type. Opening geometry uses `animation_curve_open` and `animation_duration_open` (default 400 ms). The independent `animation_fade_in` switch controls opening opacity.
+
+Focus transitions and selected layer opening fades also run in Rust. Close geometry, tag transitions, directional rule overrides, overview and full layer animation support remain incomplete. The remaining upstream options below describe target behavior.
 
 ## Enabling Animations
 

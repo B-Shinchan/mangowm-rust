@@ -72,8 +72,8 @@ List tags for a specific monitor.
 \fBdispatch\fR <func>[,arg...] [client,<id>]
 Invoke an internal compositor function.
 The function name and its arguments are separated by commas.
-Optionally add \fBclient,<id>\fR (before or after the function) to target a
-specific client.
+Optionally append \fBclient,<id>\fR after the function to target a specific
+client.
 .br
 Examples:
 .RS
@@ -125,14 +125,15 @@ Stream last open surface changes for a specific monitor (or the focused one).
 .TP
 \fIMANGO_INSTANCE_SIGNATURE\fR
 Path to the compositor's IPC socket. Set automatically by \fBmango\fR(1).
-If unset, \fBmmsg\fR prints an error and exits.
+If unset or empty, \fBmmsg\fR prints an error and exits.
 .SH EXIT STATUS
 .TP
 \fB0\fR
 Success (or help message printed).
 .TP
 \fBEXIT_FAILURE\fR
-An error occurred (connection refused, send/receive error, etc.).
+An error occurred (missing arguments, unset \fIMANGO_INSTANCE_SIGNATURE\fR,
+invalid/oversized command, connection/send/receive error, or oversized reply).
 .SH SEE ALSO
 \fBmango\fR(1)
 .SH BUGS

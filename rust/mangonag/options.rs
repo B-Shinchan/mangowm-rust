@@ -8,19 +8,22 @@ use smithay_client_toolkit::shell::wlr_layer::{Anchor, Layer};
 pub(super) const HELP: &str = "Usage: mangonag [options]
   -m, --message TEXT                  Message to display
   -l, --detailed-message              Append lines from standard input
-  -t, --type error|warning|info        Color preset
-  -e, --edge top|bottom                Output edge
-  -y, --layer overlay|top|bottom       Layer to display on
-  -o, --output NAME                    Output to display on
-  -f, --font FONT                      Pango font description
-  -s, --dismiss-button TEXT            Dismiss button label
-  -b, --button TEXT [COMMAND]          Run a command in a terminal
+  -t, --type error|warning|info       Color preset (default: error)
+  -e, --edge top|bottom               Output edge (default: top)
+  -y, --layer overlay|top|bottom      Layer to display on (default: top)
+  -o, --output NAME                   Output to display on
+  -f, --font FONT                     Pango font description (default: monospace 13)
+  -s, --dismiss-button TEXT           Dismiss button label (default: X)
+  -b, --button TEXT [COMMAND]         Run a command in a terminal (or dismiss)
   -B, --button-no-terminal TEXT [COMMAND]
-  -z, --button-dismiss TEXT [COMMAND]  Run in a terminal and dismiss
+                                      Run a command directly (or dismiss)
+  -z, --button-dismiss TEXT [COMMAND] Run in a terminal and dismiss
   -Z, --button-dismiss-no-terminal TEXT [COMMAND]
-  -T, --timeout MS                     Dismiss after MS (0 keeps the bar open)
-  -h, --help";
+                                      Run directly and dismiss
+  -T, --timeout MS                    Dismiss after MS (0 keeps the bar open)
+  -h, --help                          Show this help message";
 
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Button {
     pub text: String,
     pub command: Option<String>,
@@ -41,6 +44,13 @@ pub(super) struct Options {
 
 impl Options {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Self>, String> {
+        Self::parse_with_stdin(args, io::stdin())
+    }
+
+    fn parse_with_stdin(
+        args: impl IntoIterator<Item = String>,
+        mut stdin: impl Read,
+    ) -> Result<Option<Self>, String> {
         let mut options = Self {
             text: String::new(),
             font: "monospace 13".into(),
@@ -66,6 +76,13 @@ impl Options {
             } else {
                 (arg.as_str(), None)
             };
+            let reject_value = || {
+                if inline_value.is_some() {
+                    Err(format!("{flag} does not take a value"))
+                } else {
+                    Ok(())
+                }
+            };
             let mut value = || {
                 inline_value
                     .map(str::to_owned)
@@ -73,9 +90,15 @@ impl Options {
                     .ok_or_else(|| format!("{flag} requires a value"))
             };
             match flag {
-                "-h" | "--help" => return Ok(None),
+                "-h" | "--help" => {
+                    reject_value()?;
+                    return Ok(None);
+                }
                 "-m" | "--message" => options.text = value()?,
-                "-l" | "--detailed-message" => detailed = true,
+                "-l" | "--detailed-message" => {
+                    reject_value()?;
+                    detailed = true;
+                }
                 "-f" | "--font" => options.font = value()?,
                 "-s" | "--dismiss-button" => dismiss = value()?,
                 "-o" | "--output" => options.output = Some(value()?),
@@ -118,7 +141,9 @@ impl Options {
                 | "-Z"
                 | "--button-dismiss-no-terminal" => {
                     let text = value()?;
-                    let command = args.next_if(|arg| !arg.starts_with('-'));
+                    let command = args
+                        .next_if(|arg| !arg.starts_with('-'))
+                        .filter(|cmd| !cmd.is_empty());
                     let terminal = matches!(flag, "-b" | "--button" | "-z" | "--button-dismiss");
                     let dismiss = command.is_none()
                         || matches!(
@@ -132,21 +157,25 @@ impl Options {
                         dismiss,
                     });
                 }
+                "" => return Err("unexpected empty argument".into()),
                 flag => return Err(format!("unknown option {flag}")),
             }
         }
         if detailed {
             let mut details = String::new();
-            io::stdin()
+            stdin
                 .read_to_string(&mut details)
                 .map_err(|err| err.to_string())?;
+            let details = details.trim_end_matches(['\n', '\r', ' ', '\t']);
             if !details.is_empty() {
                 if !options.text.is_empty() {
                     options.text.push('\n');
                 }
-                options.text.push_str(details.trim_end_matches('\n'));
+                options.text.push_str(details);
             }
         }
+        let trimmed_len = options.text.trim_end_matches(['\n', '\r', ' ', '\t']).len();
+        options.text.truncate(trimmed_len);
         let line_count = options.text.split('\n').count();
         if line_count > 4 {
             options.text = options
@@ -168,5 +197,401 @@ impl Options {
             });
         }
         Ok(Some(options))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Option<Options>, String> {
+        parse_with_stdin(args, "")
+    }
+
+    fn parse_with_stdin(args: &[&str], stdin: &str) -> Result<Option<Options>, String> {
+        Options::parse_with_stdin(
+            args.iter().map(|arg| (*arg).to_owned()),
+            Cursor::new(stdin.as_bytes()),
+        )
+    }
+
+    fn parse_some(args: &[&str]) -> Options {
+        parse(args)
+            .expect("expected valid options")
+            .expect("expected parsed options rather than help")
+    }
+
+    fn parse_err(args: &[&str]) -> String {
+        match parse(args) {
+            Err(err) => err,
+            Ok(_) => panic!("expected parse error for {args:?}"),
+        }
+    }
+
+    #[test]
+    fn defaults_and_help_forms_match_cli_spec() {
+        let defaults = parse_some(&[]);
+        assert_eq!(defaults.text, "");
+        assert_eq!(defaults.font, "monospace 13");
+        assert_eq!(defaults.output, None);
+        assert!(matches!(defaults.layer, Layer::Top));
+        assert_eq!(
+            defaults.anchor.bits(),
+            (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT).bits()
+        );
+        assert_eq!(defaults.timeout, None);
+        assert_eq!(
+            defaults.palette,
+            [0x201b14, 0xe1d1b6, 0x3a332a, 0xef2929, 0xef2929]
+        );
+        assert_eq!(
+            defaults.buttons,
+            vec![Button {
+                text: "X".into(),
+                command: None,
+                terminal: false,
+                dismiss: true,
+            }]
+        );
+
+        assert!(parse(&["-h"]).unwrap().is_none());
+        assert!(parse(&["--help"]).unwrap().is_none());
+        assert!(parse(&["-l", "-h"]).unwrap().is_none());
+        assert!(parse(&["-m", "hi", "--help"]).unwrap().is_none());
+        for flag in [
+            "--message",
+            "--detailed-message",
+            "--type",
+            "--edge",
+            "--layer",
+            "--output",
+            "--font",
+            "--dismiss-button",
+            "--button",
+            "--button-no-terminal",
+            "--button-dismiss",
+            "--button-dismiss-no-terminal",
+            "--timeout",
+            "--help",
+        ] {
+            assert!(HELP.contains(flag), "HELP missing {flag}");
+        }
+    }
+
+    #[test]
+    fn short_long_and_inline_forms_parse_equivalently() {
+        let short = parse_some(&[
+            "-m",
+            "Config error",
+            "-t",
+            "warning",
+            "-e",
+            "bottom",
+            "-y",
+            "overlay",
+            "-o",
+            "DP-1",
+            "-f",
+            "sans 11",
+            "-s",
+            "Close",
+            "-T",
+            "2500",
+        ]);
+        let short_attached = parse_some(&[
+            "-mConfig error",
+            "-twarning",
+            "-ebottom",
+            "-yoverlay",
+            "-oDP-1",
+            "-fsans 11",
+            "-sClose",
+            "-T2500",
+        ]);
+        let long_separate = parse_some(&[
+            "--message",
+            "Config error",
+            "--type",
+            "warning",
+            "--edge",
+            "bottom",
+            "--layer",
+            "overlay",
+            "--output",
+            "DP-1",
+            "--font",
+            "sans 11",
+            "--dismiss-button",
+            "Close",
+            "--timeout",
+            "2500",
+        ]);
+        let long_inline = parse_some(&[
+            "--message=Config error",
+            "--type=warning",
+            "--edge=bottom",
+            "--layer=overlay",
+            "--output=DP-1",
+            "--font=sans 11",
+            "--dismiss-button=Close",
+            "--timeout=2500",
+        ]);
+
+        for parsed in [&short, &short_attached, &long_separate, &long_inline] {
+            assert_eq!(parsed.text, "Config error");
+            assert_eq!(
+                parsed.palette,
+                [0xffa800, 0x000000, 0xffc100, 0xab7100, 0xab7100]
+            );
+            assert_eq!(
+                parsed.anchor.bits(),
+                (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT).bits()
+            );
+            assert!(matches!(parsed.layer, Layer::Overlay));
+            assert_eq!(parsed.output.as_deref(), Some("DP-1"));
+            assert_eq!(parsed.font, "sans 11");
+            assert_eq!(parsed.timeout, Some(Duration::from_millis(2500)));
+            assert_eq!(
+                parsed.buttons,
+                vec![Button {
+                    text: "Close".into(),
+                    command: None,
+                    terminal: false,
+                    dismiss: true,
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn severity_edge_layer_and_timeout_overrides_work() {
+        let info = parse_some(&[
+            "-t",
+            "warning",
+            "--type=info",
+            "-e",
+            "bottom",
+            "--edge=top",
+            "-y",
+            "overlay",
+            "--layer=bottom",
+            "-T",
+            "500",
+            "--timeout=0",
+        ]);
+        assert_eq!(
+            info.palette,
+            [0x323232, 0xffffff, 0x333333, 0x222222, 0x444444]
+        );
+        assert_eq!(
+            info.anchor.bits(),
+            (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT).bits()
+        );
+        assert!(matches!(info.layer, Layer::Bottom));
+        assert_eq!(info.timeout, None);
+
+        let error = parse_some(&["-t", "info", "-t", "error", "-y", "bottom", "-y", "top"]);
+        assert_eq!(
+            error.palette,
+            [0x201b14, 0xe1d1b6, 0x3a332a, 0xef2929, 0xef2929]
+        );
+        assert!(matches!(error.layer, Layer::Top));
+    }
+
+    #[test]
+    fn buttons_preserve_cli_order_and_parse_optional_commands_without_running() {
+        let parsed = parse_some(&[
+            "-b",
+            "Edit",
+            "true --dry-run",
+            "--button=Check",
+            "false -x",
+            "-B",
+            "Direct",
+            "echo -n never-run",
+            "-BNoCmd",
+            "-z",
+            "TermDismiss",
+            "true term",
+            "--button-dismiss=TermDismissNoCmd",
+            "-Z",
+            "DirectDismiss",
+            "true direct",
+            "--button-dismiss-no-terminal",
+            "EmptyCmd",
+            "",
+            "-s",
+            "Dismiss",
+        ]);
+        assert_eq!(
+            parsed.buttons,
+            vec![
+                Button {
+                    text: "Edit".into(),
+                    command: Some("true --dry-run".into()),
+                    terminal: true,
+                    dismiss: false,
+                },
+                Button {
+                    text: "Check".into(),
+                    command: Some("false -x".into()),
+                    terminal: true,
+                    dismiss: false,
+                },
+                Button {
+                    text: "Direct".into(),
+                    command: Some("echo -n never-run".into()),
+                    terminal: false,
+                    dismiss: false,
+                },
+                Button {
+                    text: "NoCmd".into(),
+                    command: None,
+                    terminal: false,
+                    dismiss: true,
+                },
+                Button {
+                    text: "TermDismiss".into(),
+                    command: Some("true term".into()),
+                    terminal: true,
+                    dismiss: true,
+                },
+                Button {
+                    text: "TermDismissNoCmd".into(),
+                    command: None,
+                    terminal: true,
+                    dismiss: true,
+                },
+                Button {
+                    text: "DirectDismiss".into(),
+                    command: Some("true direct".into()),
+                    terminal: false,
+                    dismiss: true,
+                },
+                Button {
+                    text: "EmptyCmd".into(),
+                    command: None,
+                    terminal: false,
+                    dismiss: true,
+                },
+                Button {
+                    text: "Dismiss".into(),
+                    command: None,
+                    terminal: false,
+                    dismiss: true,
+                },
+            ]
+        );
+
+        let no_dismiss = parse_some(&["-b", "Ack", "--dismiss-button="]);
+        assert_eq!(
+            no_dismiss.buttons,
+            vec![Button {
+                text: "Ack".into(),
+                command: None,
+                terminal: true,
+                dismiss: true,
+            }]
+        );
+
+        let before_flag = parse_some(&["-b", "Ack", "-s", ""]);
+        assert_eq!(
+            before_flag.buttons,
+            vec![Button {
+                text: "Ack".into(),
+                command: None,
+                terminal: true,
+                dismiss: true,
+            }]
+        );
+    }
+
+    #[test]
+    fn detailed_message_combines_stdin_trims_trailing_whitespace_and_caps_lines() {
+        let four_lines = parse_some(&["-m", "one\ntwo\nthree\nfour\n \t\r"]);
+        assert_eq!(four_lines.text, "one\ntwo\nthree\nfour");
+
+        let from_stdin = parse_with_stdin(&["--detailed-message"], "a\nb\nc\nd\r\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(from_stdin.text, "a\nb\nc\nd");
+
+        let combined =
+            parse_with_stdin(&["-m", "Summary", "-l"], "line 1\nline 2\nline 3\nline 4\n")
+                .unwrap()
+                .unwrap();
+        assert_eq!(combined.text, "Summary\nline 1\nline 2\n… (+2 more)");
+
+        let blank_stdin = parse_with_stdin(&["-m", "Only summary", "-l"], "\n  \r\n\t")
+            .unwrap()
+            .unwrap();
+        assert_eq!(blank_stdin.text, "Only summary");
+    }
+
+    #[test]
+    fn missing_values_and_malformed_arguments_fail_cleanly() {
+        for flag in [
+            "-m",
+            "--message",
+            "-t",
+            "--type",
+            "-e",
+            "--edge",
+            "-y",
+            "--layer",
+            "-o",
+            "--output",
+            "-f",
+            "--font",
+            "-s",
+            "--dismiss-button",
+            "-b",
+            "--button",
+            "-B",
+            "--button-no-terminal",
+            "-z",
+            "--button-dismiss",
+            "-Z",
+            "--button-dismiss-no-terminal",
+            "-T",
+            "--timeout",
+        ] {
+            let err = parse_err(&[flag]);
+            assert!(err.contains("requires a value"), "{flag}: {err}");
+        }
+
+        for flag in [
+            "--help=1",
+            "--help=",
+            "-h1",
+            "--detailed-message=1",
+            "--detailed-message=",
+            "-l1",
+        ] {
+            let err = parse_err(&[flag]);
+            assert!(err.contains("does not take a value"), "{flag}: {err}");
+        }
+
+        assert!(parse_err(&["-t", "warn"]).contains("unknown notification type"));
+        assert!(parse_err(&["--type="]).contains("unknown notification type"));
+        assert!(parse_err(&["-e", "left"]).contains("unknown edge"));
+        assert!(parse_err(&["--edge="]).contains("unknown edge"));
+        assert!(parse_err(&["-y", "background"]).contains("unknown layer"));
+        assert!(parse_err(&["--layer="]).contains("unknown layer"));
+        assert!(parse_err(&["-T", "-1"]).contains("invalid timeout"));
+        assert!(parse_err(&["-T", "abc"]).contains("invalid timeout"));
+        assert!(parse_err(&["--timeout="]).contains("invalid timeout"));
+        assert!(parse_err(&["-T", "99999999999999999999999"]).contains("invalid timeout"));
+        assert!(parse_err(&["--unknown"]).contains("unknown option"));
+        assert!(parse_err(&["--unknown=val"]).contains("unknown option"));
+        assert!(parse_err(&["-x"]).contains("unknown option"));
+        assert!(parse_err(&["-xval"]).contains("unknown option"));
+        assert!(parse_err(&["-1"]).contains("unknown option"));
+        assert!(parse_err(&["-"]).contains("unknown option"));
+        assert!(parse_err(&["--"]).contains("unknown option"));
+        assert!(parse_err(&["positional"]).contains("unknown option"));
+        assert!(parse_err(&[""]).contains("empty argument"));
     }
 }

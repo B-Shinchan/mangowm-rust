@@ -13,6 +13,22 @@ test -s "$package/share/xdg-desktop-portal/mango-portals.conf"
 test -s "$package/lib/systemd/user/mango-session.target"
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
+test -s "$package/share/icons/hicolor/scalable/apps/mango.svg"
+grep -Fxq 'BindsTo=graphical-session.target' "$package/lib/systemd/user/mango-session.target"
+grep -Fxq 'default=gtk' "$package/share/xdg-desktop-portal/mango-portals.conf"
+for tool in mmsg mangonag; do
+    page="$package/share/man/man1/$tool.1"
+    if [[ -f "$page.gz" ]]; then
+        gzip -dc "$page.gz" > "$sandbox/page"
+    else
+        cat "$page" > "$sandbox/page"
+    fi
+    grep -Fq ".TH \"$tool\" \"1\"" "$sandbox/page"
+    if grep -Fq '@VERSION@' "$sandbox/page"; then
+        echo "Unexpanded version in $page" >&2
+        exit 1
+    fi
+done
 for format in conf toml; do
     file="$package/etc/mango/config.$format"
     test -s "$file"

@@ -159,7 +159,7 @@ currently has focus). To pin a specific touch device to a fixed output, use the
 
 ## Keyboard Layout Switching
 
-To bind multiple layouts and toggle between them, define the layouts in `xkb_rules_layout` and use `xkb_rules_options` to set a toggle key combination. Then bind `switch_keyboard_layout` to trigger a switch.
+List keyboard layouts in `xkb_rules_layout`. Use either an XKB toggle or a Mango binding for a given shortcut.
 
 ```ini
 # Define two layouts: US QWERTY and US Dvorak
@@ -175,7 +175,7 @@ Or bind it manually to a key:
 bind=alt,shift_l,switch_keyboard_layout
 ```
 
-Use `mmsg get keyboardlayout` to query the current layout.
+Use `mmsg get keyboardlayout` to query the current layout. To select the second group directly, use `mmsg dispatch switch_keyboard_layout,2`. Numbering starts at 1. An omitted, zero or unavailable index cycles through the groups.
 
 ---
 

@@ -586,9 +586,9 @@ impl Desktop {
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = event.time_msec();
                 self.last_input_time = time;
-                if event.state() == ButtonState::Pressed {
-                    self.last_hold_keycode = None;
-                }
+                // Either button edge consumes a pending modifier tap, including
+                // a release after the user pressed the modifier mid-drag.
+                self.last_hold_keycode = None;
                 if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
                     self.focus_under_pointer(location);
                     pointer.motion(
@@ -633,7 +633,6 @@ impl Desktop {
             }
             InputEvent::PointerAxis { event, .. } => {
                 self.last_input_time = event.time_msec();
-                self.last_hold_keycode = None;
                 let Some(pointer) = self.seat.get_pointer() else {
                     return;
                 };
@@ -667,6 +666,9 @@ impl Desktop {
                                 .iter()
                                 .find(|b| b.matches(&self.key_mode, mods, direction))
                         {
+                            // Only a matching wheel binding consumes the tap.
+                            // This also applies to rate-limited matches.
+                            self.last_hold_keycode = None;
                             if axis_due(
                                 &mut self.last_axis,
                                 event.time_msec(),

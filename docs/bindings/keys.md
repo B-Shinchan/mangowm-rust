@@ -95,6 +95,8 @@ bind=none,Super_L,spawn,rofi -show run
 bindr=Super,Super_L,spawn,rofi -show run
 ```
 
+A mouse button press or release cancels a pending modifier tap. A scroll cancels it only when it matches an axis binding.
+
 ## Dispatchers List
 
 ### Window Management
@@ -213,7 +215,7 @@ It is formed by tag numbers `1`–`9`, optionally combined with `|`.
 | `toggleoverlay` | - | Toggle overlay state for the focused window. |
 | `toggle_trackpad_enable` | - | Toggle trackpad enable. |
 | `setkeymode` | `mode` | Set key_mode. |
-| `switch_keyboard_layout` | `[index]` | Switch keyboard layout. Optional index (0, 1, 2...) to switch to specific layout. |
+| `switch_keyboard_layout` | `[index]` | Select a keyboard layout by its one-based index. An omitted, zero or unavailable index cycles to the next layout. |
 | `setoption` | `key,value` | Set config option temporarily. |
 | `sleep_monitor` | `monitor_spec` | Shutdown monitor power but not remove. Accepts a [monitor spec](/wm/configuration/monitors#monitor-spec-format). |
 | `wakeup_monitor` | `monitor_spec` | Turn on monitor power. Accepts a [monitor spec](/wm/configuration/monitors#monitor-spec-format). |

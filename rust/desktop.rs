@@ -1175,18 +1175,6 @@ impl Desktop {
         self.output_states.state_for_mut(name.as_deref())
     }
 
-    fn visible_for(&self, output_name: &str, view: TagSet) -> impl Iterator<Item = &Window> {
-        self.windows
-            .iter()
-            .filter(move |entry| {
-                entry.mapped
-                    && !entry.minimized()
-                    && entry.output_name.as_deref() == Some(output_name)
-                    && view.intersects(entry.tags)
-            })
-            .map(|entry| &entry.window)
-    }
-
     fn preferred_visible_window(
         &self,
         output: &str,
@@ -1369,50 +1357,65 @@ impl Desktop {
         }
     }
 
+    fn focus_from_navigation(&mut self, window: Window) {
+        self.focus(Some(window));
+        // Scroller focus can move the destination. Read its final logical geometry.
+        if let Some(index) = self.focused_window_index() {
+            self.warp_to_navigation_rect(self.windows[index].geometry);
+        }
+    }
+
+    fn warp_to_navigation_rect(&mut self, rect: Rectangle<i32, Logical>) {
+        if self.config.layout.warp_cursor && self.drag.is_none() {
+            self.warp_pointer_for_navigation(
+                (
+                    f64::from(rect.loc.x) + f64::from(rect.size.w) / 2.0,
+                    f64::from(rect.loc.y) + f64::from(rect.size.h) / 2.0,
+                )
+                    .into(),
+            );
+        }
+    }
+
     pub(crate) fn cycle_focus(&mut self, backwards: bool) {
         let Some(active_name) = self.active_output_name() else {
             return;
         };
         let state = self.state_for_name(Some(&active_name));
         let tag_idx = state.view.first();
+        // Keep references until the destination is known. Look up strip positions
+        // once instead of repeatedly scanning all clients for each column.
         let mut windows: Vec<_> = self
-            .visible_for(&active_name, state.view)
-            .cloned()
-            .collect();
-        if windows.iter().any(|window| {
-            self.windows.iter().any(|entry| {
-                &entry.window == window && entry.presentation == Presentation::Fullscreen
+            .windows
+            .iter()
+            .filter(|e| {
+                e.mapped
+                    && !e.minimized()
+                    && e.output_name.as_deref() == Some(active_name.as_str())
+                    && state.view.intersects(e.tags)
             })
-        }) {
-            windows.retain(|window| {
-                self.windows.iter().any(|entry| {
-                    &entry.window == window && entry.presentation == Presentation::Fullscreen
-                })
-            });
+            .collect();
+        if windows
+            .iter()
+            .any(|e| e.presentation == Presentation::Fullscreen)
+        {
+            windows.retain(|e| e.presentation == Presentation::Fullscreen);
         }
         if scroller_orientation(state.layouts[tag_idx]).is_some()
             && let Some(scroller) = &state.scroller_states[tag_idx]
         {
-            let order = scroller.strip_order();
-            let mut ordered: Vec<Window> = order
+            let positions: std::collections::HashMap<_, _> = scroller
+                .strip_order()
                 .into_iter()
-                .filter_map(|id| {
-                    self.windows
-                        .iter()
-                        .find(|entry| entry.id == id && windows.contains(&entry.window))
-                        .map(|entry| entry.window.clone())
-                })
+                .enumerate()
+                .map(|(index, id)| (id, index))
                 .collect();
-            for win in &windows {
-                if !ordered.contains(win) {
-                    ordered.push(win.clone());
-                }
-            }
-            windows = ordered;
+            // Stable ordering keeps floating clients in insertion order at the end.
+            windows.sort_by_key(|e| positions.get(&e.id).copied().unwrap_or(usize::MAX));
         }
         let current = state.focus_by_tag[tag_idx]
             .as_ref()
-            .and_then(|focus| windows.iter().position(|window| window == focus));
+            .and_then(|focus| windows.iter().position(|e| &e.window == focus));
         let next = if backwards {
             current
                 .and_then(|index| index.checked_sub(1))
@@ -1424,7 +1427,7 @@ impl Desktop {
                 .or_else(|| windows.first())
         };
         if let Some(next) = next {
-            self.focus(Some(next.clone()));
+            self.focus_from_navigation(next.window.clone());
         }
     }
 
@@ -1470,7 +1473,7 @@ impl Desktop {
         if let Some(index) = self.focused_window_index()
             && let Some(window) = self.directional_neighbor(index, &name, direction, false)
         {
-            self.focus(Some(window));
+            self.focus_from_navigation(window);
             return;
         }
         let step = match direction {
@@ -1511,7 +1514,7 @@ impl Desktop {
         let allow_cross_mon = self.config.layout.focus_cross_monitor;
         let next = self.directional_neighbor(index, &name, direction, allow_cross_mon);
         if let Some(window) = next {
-            self.focus(Some(window));
+            self.focus_from_navigation(window);
         } else if self.config.layout.focus_cross_tag {
             let tag_dir = if matches!(direction, Direction::Left | Direction::Up) {
                 crate::tags::TagDirection::Previous
@@ -1579,8 +1582,14 @@ impl Desktop {
 
     pub(crate) fn focus_monitor(&mut self, target: &MonitorTarget) {
         if let Some(output) = self.target_output(target) {
+            if self.active_output_name().as_deref() == Some(output.name().as_str()) {
+                return;
+            }
             self.output_states.set_active(output.name());
             self.arrange_windows(false);
+            if let Some(bounds) = self.space.output_geometry(&output) {
+                self.warp_to_navigation_rect(bounds);
+            }
         }
     }
 

@@ -403,7 +403,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("warp_cursor", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!(
+        "warp_cursor",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("drag_corner", DEFER_WM),
     opt!("drag_warp_cursor", DEFER_WM, GlobalValueKind::BoolInt),
     opt!("enable_border_resize", DEFER_WM, GlobalValueKind::BoolInt),
@@ -1159,6 +1163,11 @@ fn apply_layout_option(
         "idle_inhibit_ignore_visible" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.idle_inhibit_ignore_visible = v;
+            }
+        }
+        "warp_cursor" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.warp_cursor = v;
             }
         }
         "sloppy_focus" => {

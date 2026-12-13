@@ -1,5 +1,7 @@
 # Continuation
 
+Latest checkpoint supersedes the older instructions below. The previous host verification already passed for 0ef1daf. Keep the existing native session and fallback intact. Verify the replacement system before an attended transition. The temporary mango-x11-text user unit is for the old session only. Never run it alongside the new built-in selection bridge. Test repeated copying, monitor focus and movement on hardware after login.
+
 Run the workspace verify-native-update.sh on the host. It tests the local main revision without installing it. Keep the live session intact. Check both Xvfb runs and build results before proposing a boot change.
 13 December · Keep the live session running. Confirm Super+Space and Kitty Ctrl+Shift+V. Rebuild the host service PATH fix for next boot. Test the local bridge using rust/smoke-test.sh with xterm, xclip and wl-clipboard in isolated Xvfb before updating the host pin. Recheck both selection directions, focus transitions and clipboard history. Keep Niri available. No delegation requested.
 

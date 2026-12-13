@@ -134,7 +134,7 @@ assert any(client["is_xwayland"] and client["is_floating"]
                         fi
                         sleep 0.05
                     done
-                    echo "Missing clipboard transfer: $expected" >&2
+                    echo "Clipboard transfer mismatch for ${#expected} characters" >&2
                     return 1
                 }
                 for selection in clipboard primary; do
@@ -146,6 +146,19 @@ assert any(client["is_xwayland"] and client["is_floating"]
                     printf '%s' "x11-$selection" | timeout 10 xclip -quiet -selection "$selection" -in -target UTF8_STRING &
                     owner=$!
                     wait_clipboard "x11-$selection" wl-paste "${flags[@]}" --no-newline --type 'text/plain;charset=utf-8'
+                    if [[ $selection == clipboard ]]; then
+                        # Replace the owner while it is still alive, then leave X11
+                        # focus and read the newer multiline prompt a second time.
+                        prompt=$(python3 -c 'print("Mango → Wayland\n" * 1024 + "end")')
+                        printf '%s' "$prompt" | timeout 12 xclip -quiet -selection clipboard -in -target UTF8_STRING &
+                        replacement=$!
+                        wait_clipboard "$prompt" wl-paste --no-newline --type 'text/plain;charset=utf-8'
+                        "$mmsg_bin" dispatch view,2 >/dev/null
+                        wait_clipboard "$prompt" wl-paste --no-newline --type 'text/plain;charset=utf-8'
+                        "$mmsg_bin" dispatch view,1 >/dev/null
+                        kill "$replacement" 2>/dev/null || true
+                        wait "$replacement" 2>/dev/null || true
+                    fi
                     kill "$owner" "$writer" 2>/dev/null || true
                     wait "$owner" "$writer" 2>/dev/null || true
                 done
@@ -268,6 +281,10 @@ hidden = call("get", "client", str(client["id"]))
 assert hidden["is_minimized"] and hidden["is_scratchpad"]
 assert not hidden["is_visible"] and hidden["tags"] == []
 assert call("get", "tag", monitor, "1")["client_count"] == 0
+assert call("dispatch", "view,2") == {"success": True}
+assert call("dispatch", "viewtoleft_have_client") == {"success": True}
+assert active_tags() == [2], ("minimized client must not occupy tag 1", active_tags())
+assert call("dispatch", "view,1") == {"success": True}
 assert call("dispatch", "toggle_scratchpad") == {"success": True}
 shown = call("get", "focusing-client")
 assert shown["id"] == client["id"] and shown["is_floating"] and shown["is_visible"]
@@ -342,10 +359,17 @@ try:
     assert len({(window["x"], window["width"]) for window in stacked}) == 1
     assert call("dispatch", "incnmaster,1") == {"success": True}
     assert call("dispatch", "focusdir,right") == {"success": True}
-    assert call("get", "focusing-client")["x"] > base_master["x"]
+    focused = call("get", "focusing-client")
+    assert focused["x"] > base_master["x"]
+    cursor = call("get", "cursorpos")
+    assert cursor["x"] == focused["x"] + focused["width"] / 2, (cursor, focused)
+    assert cursor["y"] == focused["y"] + focused["height"] / 2, (cursor, focused)
+    assert call("dispatch", "setoption,warp_cursor,0") == {"success": True}
     assert call("dispatch", "focusdir,left") == {"success": True}
     assert call("get", "focusing-client")["id"] == base_master["id"]
 
+    assert call("get", "cursorpos") == cursor
+    assert call("dispatch", "setoption,warp_cursor,1") == {"success": True}
     assert call("dispatch", "focus_window_or_workspace,right") == {"success": True}
     assert call("get", "focusing-client")["x"] > base_master["x"]
     assert call("dispatch", "focus_window_or_workspace,left") == {"success": True}

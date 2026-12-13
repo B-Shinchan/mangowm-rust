@@ -6,6 +6,15 @@ use crate::{
 };
 
 impl Desktop {
+    // Hidden scratchpads keep restoration tags internally. Upstream clears
+    // their live tags, so they must not participate in occupancy queries.
+    fn occupied_tags(&self, output: &str) -> Option<TagSet> {
+        self.mapped_windows()
+            .filter(|entry| !entry.minimized() && entry.output_name.as_deref() == Some(output))
+            .map(|entry| entry.tags)
+            .reduce(TagSet::union)
+    }
+
     pub(crate) fn view_adjacent_tags(&mut self, direction: TagDirection, occupied_only: bool) {
         let Some(output) = self.active_output_name() else {
             return;
@@ -13,16 +22,12 @@ impl Desktop {
         let view = self.view_for(&output);
         let count = self.config.layout.tag_count;
         let wrap = self.config.layout.tag_carousel;
-        let clients = || {
-            self.mapped_windows()
-                .filter(|entry| entry.output_name.as_deref() == Some(output.as_str()))
-        };
         let target = if occupied_only {
-            let current = view.first();
-            let occupied = |index| {
-                let tag = TagSet::single(index);
-                clients().any(|entry| entry.tags.intersects(tag))
+            let Some(tags) = self.occupied_tags(&output) else {
+                return;
             };
+            let current = view.first();
+            let occupied = |index| tags.intersects(TagSet::single(index));
             let mut earlier = 0..current;
             let mut later = (current + 1)..count;
             let index = match direction {
@@ -46,8 +51,10 @@ impl Desktop {
             index.map(TagSet::single)
         } else {
             let last = if self.config.layout.tag_gather {
-                (clients()
-                    .flat_map(|entry| entry.tags.numbers())
+                (self
+                    .occupied_tags(&output)
+                    .into_iter()
+                    .flat_map(TagSet::numbers)
                     .max()
                     .unwrap_or(0)
                     + 1)
@@ -173,14 +180,9 @@ impl Desktop {
         }
         let count = self.config.layout.tag_count;
         let cur = view.first() + 1;
-        let is_occupied = |tag_num: usize, windows: &[super::ClientWindow]| {
-            let bit = TagSet::single(tag_num - 1);
-            windows.iter().any(|entry| {
-                entry.mapped
-                    && !entry.minimized()
-                    && entry.output_name.as_deref() == Some(output_name.as_str())
-                    && entry.tags.intersects(bit)
-            })
+        let occupied = self.occupied_tags(&output_name);
+        let is_occupied = |tag_num: usize| {
+            occupied.is_some_and(|tags| tags.intersects(TagSet::single(tag_num - 1)))
         };
 
         let target = if next {
@@ -190,17 +192,17 @@ impl Desktop {
             cur + 1
         } else if cur == 1 {
             1
-        } else if !is_occupied(cur - 1, &self.windows) {
+        } else if !is_occupied(cur - 1) {
             cur - 1
         } else {
             cur
         };
 
-        if !is_occupied(target, &self.windows) {
+        if !is_occupied(target) {
             self.set_view_raw(TagSet::single(target - 1), false);
             return;
         }
-        if target >= count || is_occupied(count, &self.windows) {
+        if target >= count || is_occupied(count) {
             return;
         }
 
@@ -241,15 +243,9 @@ impl Desktop {
         }
         let count = self.config.layout.tag_count;
         let view = self.view_for(output_name);
-        let mut occupied = view;
-        for entry in &self.windows {
-            if entry.mapped
-                && !entry.minimized()
-                && entry.output_name.as_deref() == Some(output_name)
-            {
-                occupied = occupied.union(entry.tags);
-            }
-        }
+        let occupied = self
+            .occupied_tags(output_name)
+            .map_or(view, |tags| view.union(tags));
 
         let mut map = [0usize; MAX_TAGS];
         let mut next = 1usize;

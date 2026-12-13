@@ -375,6 +375,29 @@ impl Desktop {
         self.refresh_pointer_focus(self.last_input_time);
     }
 
+    pub(crate) fn warp_pointer_for_navigation(&mut self, center: Point<f64, Logical>) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        if pointer.is_grabbed() || self.session_lock.active() {
+            return;
+        }
+        let point = clamp_point_to_space(&self.space, center);
+        if self.constrained_motion(&pointer, point) != Some(point) {
+            return;
+        }
+        pointer.motion(
+            self,
+            self.surface_under(point),
+            &MotionEvent {
+                location: point,
+                serial: SERIAL_COUNTER.next_serial(),
+                time: self.last_input_time,
+            },
+        );
+        pointer.frame(self);
+    }
+
     fn refresh_pointer_focus(&mut self, time: u32) {
         if let Some(pointer) = self.seat.get_pointer() {
             let location = pointer.current_location();

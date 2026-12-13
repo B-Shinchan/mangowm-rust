@@ -1,5 +1,7 @@
 # Project state · 13 December 2026
 
+13 December, later host check. Live NixOS and the running executable still use 336e71c. GitHub main advanced to 0ef1daf after the earlier host log confirmed its package, 130 tests and both nested screens. The old session had different X11 and Wayland clipboard contents. A session-only X11 text relay runs outside the repository. No activation. See the newest engineering entry for the navigation fixes.
+
 User confirmed DMS wallpaper, launcher and workspace changes. Click-focus controls loaded live. The Rust update requires a new build before assessing visible rounding, layout behavior or performance.
 Generation 219 runs 336e71c on native Mango. The user launched Kitty and another application. Live IPC reported HDMI-A-2 at 1920×1080 and three visible tiled clients. DMS started after a runtime PATH repair. The corresponding /etc/nixos edit still needs a rebuild. The new XWayland selection bridge is local and unverified on hardware. Earlier pre-login reports below are historical.
 

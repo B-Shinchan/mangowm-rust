@@ -7,6 +7,9 @@ Branch: `main` (atop `work/integrated-native-rust` `2177460` and `main` `6ea3fda
 
 | C behavior or integration requirement | Rust entry point | Passing check | Still open |
 |---|---|---|---|
+| Navigation in `src/dispatch/bind.c` and `src/input/pointer.c` | `focus_from_navigation`, `focus_monitor`, `warp_pointer_for_navigation` | Both configuration formats, synthetic monitor switch and nested cursor position with warp enabled and disabled | Physical monitor transition, cursor placement during interactive moves |
+| Occupancy in `src/manage/monitor.c` and `set_minimized` | `occupied_tags` and IPC urgency | Nested previous-occupied-tag regression after minimizing the sole window | Shell interaction after native login |
+| Clipboard replacement across XWayland focus changes | `rust/x11.rs`, `rust/protocols.rs` | Nested multiline UTF-8 replacement and read after switching tags | Native application and clipboard manager round trip |
 | Libinput in `src/input/pointer.c` | `rust/backend/devices.rs` and `rust/config/pointer.rs` | Both config formats, invalid setoption preservation, tap mapping, event-mode and scroll constants | Hardware, device-specific rules and click method 0 (unavailable in the safe input binding) |
 | Mouse buttons in `src/config/binding_parse.c` and `src/input/pointer.c` | `mousebind`, `Desktop::dispatch_mouse_binding` and `WindowDrag` | Both shipped formats, mode-specific dispatch, resize anchors on negative coordinates and pause state | Physical buttons, X11 drag and cross-output drag |
 | Output loss and recovery | `ConnectorRetry`, `reconcile_output_pointer` | Bounded retry deadlines and synthetic last-output unplug and reconnect | Live HDMI, DRM page flips and VT recovery |

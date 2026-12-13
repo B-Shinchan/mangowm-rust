@@ -51,3 +51,11 @@ Added focused X11 selection requests and Wayland forwarding for clipboard and pr
 User confirmed wallpaper, launcher and workspace switching. The controls log captured one X11 and two Wayland windows. Home Manager source now sets sloppy_focus=0 and binds layout switching. The loaded runtime overlay is temporary. DMS requested border_radius=14. Implemented shared physical-pixel clipping of content, dim and border, preserving separate popup trees. Added focus_window_or_workspace and skipped monitor/taskbar snapshots for ungrabbed pointer-only batches in click-focus mode.
 
 Default tests passed 126 of 130. The four failures hit EPERM opening sockets. Strict Clippy, offline build and feature-off check passed. Layout selection and clipping math have unit coverage. Cross-protocol clipboard, visible corners, motion latency and live geometry need testing of the new binary.
+
+## 13 December 2026 · Host navigation and clipboard regression
+
+Recovered relevant desktop cache excerpts including the later migration handoff. The recorded 0ef1daf host run finished successfully. Verified GitHub main at 336e71c, pushed the validated successor and checked the remote tip. Live IPC showed HDMI-A-2, 1920×1080 at 60 Hz, tile on tag 1, Kitty on Wayland and an X11 client. DMS and cliphist were active. The live executable has no selection bridge. No session restart.
+
+The previous package failed the minimized-only tag regression, returning to tag 1 despite a zero client count. Navigation now builds one occupancy mask per query, excluding hidden scratchpads as in C. IPC urgency excludes them too. Restored warp_cursor on direction, stack, window-or-workspace and monitor focus with grab, lock, drag and constraint checks. Stack focus avoids repeated full window scans.
+
+Both locked suites passed 131 tests each, strict Clippy, formatting, login mock and flake evaluation passed. The debug binary could not use the host Mesa due to a GLIBC_2.43 dependency. The local Mesa 26.1.8 EGL vendor allowed nested Xvfb testing in landscape and portrait. Added a multiline clipboard replacement and reread with X11 unfocused. Logs outside Git under logs/nav-*. Native acceptance remains pending.

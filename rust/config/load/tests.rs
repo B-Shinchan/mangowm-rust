@@ -1137,6 +1137,7 @@ dim_unfocused_color=0x00000044
 no_border_when_single=1
 monocle_no_border=1
 sloppy_focus=0
+warp_cursor=0
 axis_bind_apply_timeout=250
 swipe_min_threshold=3.5
 tap_to_click=0
@@ -1175,6 +1176,7 @@ dim_unfocused_color = \"0x00000044\"
 no_border_when_single = 1
 monocle_no_border = 1
 sloppy_focus = 0
+warp_cursor = 0
 axis_bind_apply_timeout = 250
 swipe_min_threshold = 3.5
 tap_to_click = 0
@@ -1216,6 +1218,7 @@ trackpad_scroll_factor = 0.75
     assert_eq!(conf.layout, toml_cfg.layout);
     assert_eq!(conf.pointer, toml_cfg.pointer);
     assert!(!conf.layout.sloppy_focus);
+    assert!(!conf.layout.warp_cursor);
     assert_eq!(conf.pointer.timeout_ms, 250);
     assert_eq!(conf.layout.swipe_min_threshold, 3.5);
     assert_eq!(conf.pointer.button_map, 1);

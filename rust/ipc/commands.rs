@@ -268,6 +268,7 @@ fn focused_client(desktop: &Desktop) -> Option<&ClientWindow> {
 fn tag_is_urgent(desktop: &Desktop, output_name: &str, tags: TagSet) -> bool {
     desktop.mapped_windows().any(|entry| {
         entry.urgent
+            && !entry.minimized()
             && entry.output_name.as_deref() == Some(output_name)
             && entry.tags.intersects(tags)
     })

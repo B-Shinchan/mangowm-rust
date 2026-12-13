@@ -1794,3 +1794,22 @@ fn live_style_and_click_focus_are_runtime_options() {
     desktop.set_option("border_radius", "0").unwrap();
     assert_eq!(desktop.config.layout.border_radius, 0);
 }
+
+#[test]
+fn monitor_navigation_centers_pointer_only_on_enabled_transitions() {
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    for (name, x) in [("DP-1", 0), ("DP-2", 1920)] {
+        let out = synthetic_output(name, x);
+        desktop.space.map_output(&out, (x, 0));
+        desktop.apply_tag_rules_for_output(&out);
+    }
+    desktop.output_states.set_active("DP-1".to_string());
+    let next = MonitorTarget::Cycle { backwards: false };
+    desktop.focus_monitor(&next);
+    assert_eq!(desktop.pointer_location(), (2880., 540.).into());
+    desktop.set_option("warp_cursor", "0").unwrap();
+    desktop.focus_monitor(&next);
+    assert_eq!(desktop.active_output_name().as_deref(), Some("DP-1"));
+    assert_eq!(desktop.pointer_location(), (2880., 540.).into());
+}

@@ -1494,8 +1494,8 @@ pub(crate) fn run_with_readiness(
             }
         }
 
-        let mut ipc_events = std::mem::take(&mut state.ipc_events);
-        if ipc.process(&mut ipc_events, &mut state.desktop, &handle) {
+        let dispatched = ipc.process(&mut state.ipc_events, &mut state.desktop, &handle);
+        if dispatched {
             cursor_only = false;
             redraw_all = true;
         }
@@ -1505,7 +1505,9 @@ pub(crate) fn run_with_readiness(
                 super::devices::configure(device, applied_pointer);
             }
         }
-        if !cursor_only {
+        // Each IPC dispatch publishes its own snapshot, including earlier input
+        // in this batch. Idle wakeups and page flips do not change watch data.
+        if redraw_all && !cursor_only && !dispatched {
             ipc.publish(&state.desktop, &handle);
         }
 
@@ -1563,14 +1565,14 @@ fn process_native_input_and_repeats<I: InputBackend>(
 where
     I::Device: std::fmt::Debug,
 {
-    let queued = std::mem::take(input_events);
     if paused {
+        input_events.clear();
         return (false, Vec::new());
     }
     let mut redraw = false;
     let mut pending_vts = Vec::new();
-    if !queued.is_empty() {
-        for event in queued {
+    if !input_events.is_empty() {
+        for event in input_events.drain(..) {
             match &event {
                 InputEvent::DeviceAdded { device } => {
                     debug!("libinput device added: {:?}", device);
@@ -1955,8 +1957,11 @@ mod tests {
         ];
 
         // While active, Alt+j fires once and arms shortcut repeat.
+        let capacity = queued.capacity();
         let (redraw, _) = process_native_input_and_repeats(&mut desktop, paused, &mut queued, t0);
         assert!(redraw);
+        assert!(queued.is_empty());
+        assert_eq!(queued.capacity(), capacity);
         let layout_after_press = desktop.layout_for("DP-1", 0);
         assert_ne!(layout_after_press, initial_layout);
         assert!(desktop.next_shortcut_repeat_timeout(t0).is_some());

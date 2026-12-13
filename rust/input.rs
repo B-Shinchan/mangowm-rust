@@ -301,22 +301,18 @@ impl Desktop {
     }
 
     pub(crate) fn process_shortcut_repeats(&mut self, now: Instant) -> bool {
-        let Some(rep) = self.shortcut_repeat.clone() else {
+        // Keep the keysym vector in place until the deadline, then reuse it.
+        let Some(rep) = self.shortcut_repeat.take_if(|rep| now >= rep.next_fire) else {
             return false;
         };
-        if now < rep.next_fire {
-            return false;
-        }
         if !self
             .seat
             .get_keyboard()
             .is_some_and(|kbd| kbd.pressed_keys().contains(&rep.code))
         {
-            self.shortcut_repeat = None;
             return false;
         }
         if repeat_interval(self.config.keyboard.repeat_rate).is_none() {
-            self.shortcut_repeat = None;
             return false;
         }
         let (actions, swallow) = evaluate_key_bindings(
@@ -330,7 +326,6 @@ impl Desktop {
             false,
         );
         if !swallow || actions.is_empty() {
-            self.shortcut_repeat = None;
             return false;
         }
 

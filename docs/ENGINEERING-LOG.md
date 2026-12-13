@@ -65,3 +65,9 @@ Both locked suites passed 131 tests each, strict Clippy, formatting, login mock 
 At c887164 the nested three-client test reproduced a fullscreen exchange changing the client order. Matched the C exception for scroller layouts on move and exchange. Movement tracks the original ID after reordering and warps to the new geometry if enabled. Tested Super held across tag changes, four Super+Ctrl layout shortcuts and backslash cycling through all 14 layouts on one tag.
 
 Both feature sets passed 132 tests each, strict Clippy, format and login checks passed. One nested run failed on X11 clipboard transfer before movement. A traced rerun passed both screen orientations including protected fullscreen and maximized ordering, move right and left, cursor position and the repeated clipboard test. Keep clipboard intermittency open until reproduced and understood. See logs/move-{before,after,trace,suite}.log.
+
+## 13 December 2026 · Native event loop
+
+Ten nested clipboard replacement rounds passed after the earlier intermittent transfer failure. The temporary relay also passed a separate three-copy test with a long Unicode payload on disposable displays. Live 336e71c IPC samples (20 queries per topic) had medians between 0.98 and 1.64 ms for clients, monitors, tags and layers during a build. These are request timings only.
+
+Reused the libinput and IPC event allocations, retained held keysyms until repeat deadlines and removed duplicate native watcher snapshots after IPC dispatch and on idle ticks. The click-focus shortcut remains disabled during repeats. Both locked suites passed 132 tests, including paused input and queue capacity, plus strict Clippy, format and login mocks. No physical latency improvement claimed. Host package testing targets 4de3038 separately.

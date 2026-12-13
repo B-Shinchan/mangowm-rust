@@ -261,6 +261,10 @@ impl SeatHandler for Desktop {
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
+    fn led_state_changed(&mut self, _: &Seat<Self>, _: smithay::input::keyboard::LedState) {
+        self.keyboard_leds_dirty = true;
+    }
+
     fn seat_state(&mut self) -> &mut SeatState<Self> {
         &mut self.seat_state
     }

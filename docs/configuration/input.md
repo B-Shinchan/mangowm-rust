@@ -17,7 +17,7 @@ Control key repeat rates and layout rules.
 | :--- | :--- | :--- | :--- |
 | `repeat_rate` | `int` | `25` | How many times a key repeats per second. |
 | `repeat_delay` | `int` | `600` | Delay (ms) before a held key starts repeating. |
-| `numlock_on` | `0` or `1` | `0` | Enable NumLock on startup. |
+| `numlock_on` | `0` or `1` | `0` | Start the keyboard seat with Num Lock enabled. Press Num Lock to toggle it during the session. |
 | `xkb_rules_rules` | `string` | - | XKB rules file (e.g., `evdev`, `base`). Usually auto-detected. |
 | `xkb_rules_model` | `string` | - | Keyboard model (e.g., `pc104`, `macbook`). |
 | `xkb_rules_layout` | `string` | - | Keyboard layout code (e.g., `us`, `de`, `us,de`). |

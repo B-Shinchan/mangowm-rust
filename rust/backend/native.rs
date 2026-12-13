@@ -954,6 +954,7 @@ impl NativeState {
             SessionEvent::ActivateSession => {
                 info!("activating DRM/libinput session");
                 self.paused = false;
+                self.desktop.keyboard_leds_dirty = true;
                 self.input_events.clear();
                 let nodes: Vec<_> = self.backends.keys().copied().collect();
                 for node in nodes {
@@ -1491,6 +1492,7 @@ pub(crate) fn run_with_readiness(
                 let mut added = device.clone();
                 super::devices::configure(&mut added, state.desktop.config.pointer);
                 devices.push(added);
+                state.desktop.keyboard_leds_dirty = true;
                 state.desktop.input_devices = super::devices::snapshot(devices);
             }
             InputEvent::DeviceRemoved { device } => {
@@ -1637,6 +1639,19 @@ pub(crate) fn run_with_readiness(
         if dispatched {
             cursor_only = false;
             redraw_all = true;
+        }
+        // Coalesce changes across one input batch. Keep updates pending while
+        // another session owns the devices, then restore all locks on resume.
+        if !state.paused
+            && std::mem::take(&mut state.desktop.keyboard_leds_dirty)
+            && let Some(keyboard) = state.desktop.seat.get_keyboard()
+        {
+            let leds = keyboard.led_state();
+            for device in &mut state.devices {
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
+                    device.led_update(leds.into());
+                }
+            }
         }
         if !state.paused && applied_pointer != state.desktop.config.pointer {
             applied_pointer = state.desktop.config.pointer;

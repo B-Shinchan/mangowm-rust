@@ -157,6 +157,7 @@ pub(crate) struct Desktop {
     pub(crate) forwarded_buttons: HashSet<u32>,
     pub(crate) shortcuts: HashSet<Keycode>,
     pub(crate) last_hold_keycode: Option<Keycode>,
+    pub(crate) keyboard_leds_dirty: bool,
     pub(crate) input_devices: Vec<serde_json::Value>,
     pub(crate) shortcut_repeat: Option<crate::input::ShortcutRepeatState>,
     pub(crate) active_swipe: Option<SwipeGestureState>,
@@ -202,11 +203,18 @@ impl Desktop {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&display, "mango-rust");
-        seat.add_keyboard(
+        let keyboard = seat.add_keyboard(
             config.keyboard.smithay_xkb_config(),
             config.keyboard.repeat_delay,
             config.keyboard.repeat_rate,
         )?;
+        // Set the initial lock before any client receives keyboard focus. A
+        // reload or a new USB keyboard must not undo the user's subsequent choice.
+        if config.keyboard.numlock_on {
+            let mut mods = keyboard.modifier_state();
+            mods.num_lock = true;
+            keyboard.set_modifier_state(mods);
+        }
         seat.add_pointer();
 
         smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Self>(&display);
@@ -279,6 +287,7 @@ impl Desktop {
             forwarded_buttons: HashSet::new(),
             shortcuts: HashSet::new(),
             last_hold_keycode: None,
+            keyboard_leds_dirty: true,
             input_devices: Vec::new(),
             shortcut_repeat: None,
             active_swipe: None,

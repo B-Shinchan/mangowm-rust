@@ -722,7 +722,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         GlobalValueKind::BoolInt
     ),
     opt!("axis_bind_apply_timeout", OptionHandling::Applied),
-    opt!("numlock_on", DEFER_INPUT, GlobalValueKind::BoolInt),
+    opt!(
+        "numlock_on",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!(
         "idle_inhibit_ignore_visible",
         OptionHandling::Applied,
@@ -1096,6 +1100,11 @@ fn apply_keyboard_option(
         "xkb_rules_variant" => keyboard.variant = trimmed.to_owned(),
         "xkb_rules_options" => {
             keyboard.options = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+        "numlock_on" => {
+            if let Some(on) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                keyboard.numlock_on = on;
+            }
         }
         "repeat_rate" => {
             if let Some(rate) =

@@ -15,6 +15,7 @@ pub struct KeyboardConfig {
     pub layout: String,
     pub variant: String,
     pub options: Option<String>,
+    pub numlock_on: bool,
     pub repeat_rate: i32,
     pub repeat_delay: i32,
 }
@@ -27,6 +28,7 @@ impl Default for KeyboardConfig {
             layout: "us".to_owned(),
             variant: String::new(),
             options: None,
+            numlock_on: false,
             repeat_rate: 25,
             repeat_delay: 600,
         }

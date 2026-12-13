@@ -1957,3 +1957,26 @@ fn switch_keyboard_layout_selects_one_based_groups_and_cycles_invalid_indices() 
     }
     assert!(DispatchAction::parse_bind_parts(verb, Some("oops")).is_err());
 }
+
+#[test]
+fn numlock_initial_state_and_led_changes_follow_the_seat() {
+    for initial in [false, true] {
+        let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+        let mut cfg = crate::config::MangoConfig::default();
+        cfg.apply_runtime_option("numlock_on", if initial { "1" } else { "0" })
+            .unwrap();
+        let mut desktop = Desktop::new_with_config(display.handle(), cfg).unwrap();
+        let keyboard = desktop.seat.get_keyboard().unwrap();
+        let mut time = 100;
+        assert_eq!(keyboard.led_state().num, Some(initial));
+        tap_key(&mut desktop, Keycode::new(66), &mut time);
+        for expected in [!initial, initial] {
+            desktop.keyboard_leds_dirty = false;
+            tap_key(&mut desktop, Keycode::new(77), &mut time);
+            assert!(desktop.keyboard_leds_dirty);
+            assert_eq!(keyboard.modifier_state().num_lock, expected);
+            assert_eq!(keyboard.led_state().num, Some(expected));
+            assert_eq!(keyboard.led_state().caps, Some(true));
+        }
+    }
+}

@@ -155,3 +155,9 @@ Strict Clippy, formatting, 191 tests per feature configuration, login wrapper te
 Compared src/animation/tag.c with the scene and arrangement paths. Each output remembers its last arranged view. Leaving windows lose input immediately and remain renderable for the slide. Incoming windows start offscreen and rapid reversals use the last displayed geometry. Shared windows bypass tag motion. Config now applies the axis, duration and curve. A regression initially expected built-in defaults instead of the shipped 350 ms and custom curve. Corrected the fixture and retained the CONF/TOML equality assertion.
 
 Both locked suites passed 192 tests each, along with formatting, strict Clippy, login isolation, and landscape and portrait nested smoke. Sampled horizontal and vertical border positions under Xvfb through departure, arrival and reversal. Physical frame pacing, overview, close snapshots and forced opening directions still need work.
+
+### 14 December 2026 · Keyboard locks and Grid/Fair sizing
+
+Verified generation 226 running b739780. Its Deck view had two tiled windows. Compared upstream keyboard.c, arrange.c, horizontal.c and vertical.c. Gemini 4 Hydrogen independently confirmed the asymmetric Fair and Grid divider discrepancies in a detached read-only comparison. Native LED updates now follow seat changes, device additions and resume. Per-client physical track weights restore Grid heads and Fair survivors on reorder.
+
+Formatting, strict Clippy, 195 tests in each feature configuration, login wrapper and two nested smoke resolutions passed. Isolated Kitty received digit 1, End and digit 1 on successive Num Lock states. Tested three-client layout bindings and resize. A seven-client fixture first used 792 usable pixels instead of the reference 784. Matching the usable area gave exactly 329/450, 329/450 and 230/315/230 after a 40-pixel resize. Physical keyboard LEDs, VT recovery and broader layout parity require further verification.

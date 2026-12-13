@@ -246,6 +246,11 @@ impl Desktop {
                     scroll_defaults,
                 )
             } else {
+                let ratios =
+                    &mut self.output_states.state_for_mut(Some(&out_name)).ratios[tag_index];
+                if let Some(ratios) = ratios {
+                    ratios.sync_grid(layout, &vis_pairs);
+                }
                 tiled_entries
                     .iter()
                     .map(|(id, _, _, _, _)| *id)
@@ -253,7 +258,7 @@ impl Desktop {
                         bounds.size,
                         tiled_entries.len(),
                         &layout_config,
-                        self.output_states.state_for(Some(&out_name)).ratios[tag_index].as_deref(),
+                        ratios.as_deref(),
                         &vis_pairs,
                     ))
                     .collect()

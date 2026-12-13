@@ -143,7 +143,7 @@ deck_tab_mode=1
   - Grid and Fair share adjustable row and column boundaries, including their vertical variants. Monocle has no divider.
   - `smartmovewin` and `smartresizewin` switch the focused window to floating mode and step in a cardinal direction. They account for work area edges, gaps and nearby floating windows.
 
-Sizing state belongs to the output and tag. Exact ratio restoration after changing the client set and uneven Fair tracks still need comparison with upstream.
+Sizing state belongs to the output and tag. Grid takes track weights from the first client in each row or column. Fair prefers clients that remained on the same track. Full ratio restoration across tag changes still needs comparison with upstream.
 
 ---
 

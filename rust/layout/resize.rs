@@ -10,6 +10,7 @@ type Rect = Rectangle<i32, Logical>;
 pub(crate) struct Ratios {
     pub(super) columns: Vec<f32>,
     pub(super) rows: Vec<f32>,
+    cells: HashMap<u64, [Track; 2]>,
     weights: HashMap<(u64, bool), f32>,
 }
 
@@ -30,20 +31,28 @@ fn adjust_track(
     index: usize,
     delta: i32,
     span: i32,
-    leading: Option<bool>,
+    uneven_fair: bool,
 ) {
     if count < 2 || delta == 0 || span <= 0 {
         return;
     }
-    let previous = leading.unwrap_or(index + 1 == count);
-    let Some(other) = index
-        .checked_add_signed(if previous { -1 } else { 1 })
-        .filter(|&i| i < count)
-    else {
-        return;
-    };
+    // resize_tile_grid_fair resolves the neighbour from the occupied
+    // track range even for pointer drags. An outside edge still moves a split.
+    let previous = index + 1 == count;
+    let other = if previous { index - 1 } else { index + 1 };
     weights.resize(count, 1.);
     let change = delta as f32 * weights[index] / span as f32 * if previous { -1. } else { 1. };
+    if uneven_fair && index.max(other) == count - 1 {
+        // The final row exists only in the taller columns. C fixes its
+        // weight at one, so solve for the preceding row's relative weight.
+        let a = count - 2;
+        let b = count - 1;
+        let shift = if index == a { change } else { -change };
+        let share = ((weights[a] + shift) / (weights[a] + weights[b])).clamp(0.01, 0.99);
+        weights[a] = (share / (1.0 - share)).clamp(0.1, 10.0);
+        weights[b] = 1.;
+        return;
+    }
     let change = change.clamp(0.1 - weights[index], weights[other] - 0.1);
     weights[index] += change;
     weights[other] -= change;
@@ -59,10 +68,100 @@ fn group(layout: Layout, masters: usize, index: usize) -> usize {
     }
 }
 
+// Store physical axes so switching orientation preserves client proportions.
+#[derive(Clone, Copy, Debug)]
+struct Track {
+    index: usize,
+    weight: f32,
+}
+
+fn cell(layout: Layout, n: usize, index: usize) -> (usize, usize) {
+    let cols = grid::square_columns(n);
+    if matches!(layout, Layout::Grid | Layout::VerticalGrid) {
+        return (index % cols, index / cols);
+    }
+    let short = n / cols;
+    let split = cols - n % cols;
+    let head = short * split;
+    if index < head {
+        (index / short, index % short)
+    } else {
+        (
+            split + (index - head) / (short + 1),
+            (index - head) % (short + 1),
+        )
+    }
+}
+
 impl Ratios {
     pub(crate) fn forget(&mut self, id: u64) {
+        self.cells.remove(&id);
         self.weights.remove(&(id, true));
         self.weights.remove(&(id, false));
+    }
+
+    // Grid reads each track from its first client. Fair prefers a client
+    // that stayed on the same track, falling back to the first saved weight.
+    pub(crate) fn sync_grid(&mut self, layout: Layout, clients: &[(u64, Rect)]) {
+        let n = clients.len();
+        let fair = matches!(layout, Layout::Fair | Layout::VerticalFair);
+        if n == 0
+            || self.cells.is_empty()
+            || (!fair && (n == 1 || !matches!(layout, Layout::Grid | Layout::VerticalGrid)))
+        {
+            return;
+        }
+        let cols = grid::square_columns(n);
+        self.columns.clear();
+        self.columns.resize(cols, 0.);
+        self.rows.clear();
+        self.rows.resize(n.div_ceil(cols), 0.);
+        let axis = usize::from(layout.is_vertical());
+        for (i, (id, _)) in clients.iter().enumerate() {
+            let (col, row) = cell(layout, n, i);
+            let saved = self.cells.get(id);
+            for (slot, idx, first, physical) in [
+                (&mut self.columns[col], col, row == 0, axis),
+                (&mut self.rows[row], row, col == 0, 1 - axis),
+            ] {
+                let track = saved.map(|pair| pair[physical]);
+                if fair {
+                    if let Some(old) = track
+                        && (old.index == idx || *slot == 0.)
+                    {
+                        *slot = old.weight;
+                    }
+                } else if first {
+                    *slot = track.map_or(1., |t| t.weight);
+                }
+            }
+        }
+        for w in self.columns.iter_mut().chain(self.rows.iter_mut()) {
+            if *w == 0. {
+                *w = 1.;
+            }
+        }
+        self.save_cells(layout, clients);
+    }
+
+    fn save_cells(&mut self, layout: Layout, clients: &[(u64, Rect)]) {
+        for (i, (id, _)) in clients.iter().enumerate() {
+            let (col, row) = cell(layout, clients.len(), i);
+            let mut pair = [
+                Track {
+                    index: col,
+                    weight: self.columns.get(col).copied().unwrap_or(1.),
+                },
+                Track {
+                    index: row,
+                    weight: self.rows.get(row).copied().unwrap_or(1.),
+                },
+            ];
+            if layout.is_vertical() {
+                pair.swap(0, 1);
+            }
+            self.cells.insert(*id, pair);
+        }
     }
 
     pub(crate) fn resize(&mut self, req: Resize<'_>, factor: &mut f32) {
@@ -93,20 +192,17 @@ impl Ratios {
         ) {
             let cols = grid::square_columns(n);
             let rows = n.div_ceil(cols);
-            let (col, row) = if matches!(layout, Layout::Grid | Layout::VerticalGrid) {
-                (index % cols, index / cols)
-            } else {
-                let short = n / cols;
-                let split = cols - n % cols;
-                let head = short * split;
-                if index < head {
-                    (index / short, index % short)
-                } else {
-                    (split + (index - head) / rows, (index - head) % rows)
-                }
-            };
-            adjust_track(&mut self.columns, cols, col, dx, w, grab.map(|p| p.0));
-            adjust_track(&mut self.rows, rows, row, dy, h, grab.map(|p| p.1));
+            let (col, row) = cell(layout, n, index);
+            adjust_track(&mut self.columns, cols, col, dx, w, false);
+            adjust_track(
+                &mut self.rows,
+                rows,
+                row,
+                dy,
+                h,
+                matches!(layout, Layout::Fair | Layout::VerticalFair) && !n.is_multiple_of(cols),
+            );
+            self.save_cells(layout, clients);
             return;
         }
         let master = index < masters;
@@ -230,6 +326,36 @@ mod tests {
     use crate::config::LayoutConfig;
 
     #[test]
+    fn grid_uses_the_new_head_client_after_closing_or_reordering() {
+        let mut ratios = Ratios::default();
+        let mut clients: Vec<_> = (0..5)
+            .map(|id| (id, Rect::from_size((400, 300).into())))
+            .collect();
+        ratios.resize(
+            Resize {
+                layout: Layout::Grid,
+                masters: 1,
+                clients: &clients,
+                index: 1,
+                delta: (100, 0).into(),
+                grab: Some((true, false)),
+            },
+            &mut 0.5,
+        );
+        assert_eq!(ratios.columns, [1., 1.25, 0.75]);
+        ratios.forget(1);
+        clients.remove(1);
+        ratios.sync_grid(Layout::Grid, &clients);
+        assert_eq!(ratios.columns, [1., 0.75]);
+        clients.swap(0, 1);
+        ratios.sync_grid(Layout::Grid, &clients);
+        assert_eq!(ratios.columns, [0.75, 1.]);
+        ratios.sync_grid(Layout::VerticalGrid, &clients);
+        assert_eq!(ratios.columns, [1., 1.]);
+        assert_eq!(ratios.rows, [0.75, 0.75]);
+    }
+
+    #[test]
     fn resize_moves_each_supported_static_divider_without_losing_area() {
         for layout in Layout::SUPPORTED {
             if matches!(
@@ -313,14 +439,52 @@ mod tests {
     }
 
     #[test]
-    fn shared_grid_tracks_clamp_and_respect_grabbed_edge() {
+    fn shared_grid_tracks_clamp_and_outer_grabs_move_the_internal_divider() {
         let mut tracks = Vec::new();
-        adjust_track(&mut tracks, 3, 0, 100, 400, Some(true));
-        assert!(tracks.is_empty());
-        adjust_track(&mut tracks, 3, 1, 100, 400, Some(true));
+        adjust_track(&mut tracks, 3, 0, 100, 400, false);
         assert_eq!(tracks, [1.25, 0.75, 1.]);
-        adjust_track(&mut tracks, 3, 2, i32::MAX, 400, None);
+        adjust_track(&mut tracks, 3, 2, i32::MAX, 400, false);
         assert!((tracks[2] - 0.1).abs() < 1e-5);
         assert!((tracks.iter().sum::<f32>() - 3.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn fair_extra_track_stays_at_unit_weight_on_both_axes() {
+        for layout in [Layout::Fair, Layout::VerticalFair] {
+            for id in [5, 6] {
+                let mut cfg = LayoutConfig::default();
+                let size = (1200, 900).into();
+                let clients: Vec<_> = layout
+                    .arrange_with_config(size, 7, &cfg)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(id, r)| (id as u64, r))
+                    .collect();
+                // Seven clients fill 2, 2, 3 cells. Resize from either side
+                // of the last divider in the tall column.
+                let span = if layout.is_vertical() {
+                    clients[id].1.size.w
+                } else {
+                    clients[id].1.size.h
+                };
+                let mut ratios = Ratios::default();
+                ratios.resize(
+                    Resize {
+                        layout,
+                        masters: 1,
+                        clients: &clients,
+                        index: id,
+                        delta: (30, 30).into(),
+                        grab: Some((false, false)),
+                    },
+                    &mut cfg.default_master_factor,
+                );
+                let share = (1. + 30. / span as f32) / 2.;
+                assert_eq!(ratios.rows[2], 1.);
+                assert!((ratios.rows[1] - share / (1. - share)).abs() < 1e-5);
+                let after = layout.arrange_weighted(size, 7, &cfg, Some(&ratios), &clients);
+                assert_ne!(after[0].size, clients[0].1.size);
+            }
+        }
     }
 }

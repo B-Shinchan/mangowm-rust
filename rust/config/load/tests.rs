@@ -84,6 +84,7 @@ fn shipped_conf_and_toml_configs_parse_cleanly_with_identical_layout_defaults() 
     assert_eq!(
         conf.layout,
         crate::config::LayoutConfig {
+            layer_animations: true,
             border_radius: 6,
             animation_curve_opacity_fade_in: crate::config::preset::AnimationCurve::Bezier([
                 0.46, 1., 0.29, 1.
@@ -1242,5 +1243,51 @@ trackpad_scroll_factor = 0.75
         assert_eq!(cfg.mouse_bindings.len(), 2);
         assert_eq!(cfg.axis_bindings.len(), 1);
         assert_eq!(cfg.device_bindings.len(), 2);
+    }
+}
+
+#[test]
+fn layer_rule_order_and_open_modes_match_across_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, contents) in [
+        (
+            "layers.conf",
+            "layer_animations=1\nlayer_rule=no_animation:1,layer_name:^dms:.*\nlayer_rule=layer_name:^dms:toast$,no_animation:0\nlayer_rule=animation_type_open:none,layer_name:^panel$\n",
+        ),
+        (
+            "layers.toml",
+            r#"layer_animations=1
+[[rule.layer_rule]]
+no_animation=1
+layer_name="^dms:.*"
+[[rule.layer_rule]]
+layer_name="^dms:toast$"
+no_animation=0
+[[rule.layer_rule]]
+animation_type_open="none"
+layer_name="^panel$"
+"#,
+        ),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, contents).unwrap();
+        let mut cfg = MangoConfig::load_for_check(Some(&path)).unwrap();
+        assert!(
+            !cfg.errors.has_errors(),
+            "{}",
+            cfg.errors.format_detailed_report()
+        );
+        assert!(cfg.unapplied_options.is_empty());
+        assert!(!cfg.animate_layer_open("dms:bar"));
+        assert!(cfg.animate_layer_open("dms:toast"));
+        assert!(!cfg.animate_layer_open("panel"));
+        assert!(cfg.animate_layer_open("other"));
+        cfg.apply_runtime_option("layer_animation_type_open", "none")
+            .unwrap();
+        assert!(
+            cfg.apply_runtime_option("layer_animation_type_open", "zoom")
+                .is_err()
+        );
+        assert!(!cfg.animate_layer_open("other"));
     }
 }

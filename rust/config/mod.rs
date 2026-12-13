@@ -75,6 +75,8 @@ pub struct LayoutConfig {
     pub animation_curve_opacity_fade_in: preset::AnimationCurve,
     pub no_radius_when_single: bool,
     pub monocle_no_radius: bool,
+    pub layer_animations: bool,
+    pub layer_open_enabled: bool,
     pub animations: bool,
     pub animation_duration_focus: u32,
     pub animation_curve_focus: preset::AnimationCurve,
@@ -154,6 +156,8 @@ impl Default for LayoutConfig {
             animation_curve_opacity_fade_in: Default::default(),
             no_radius_when_single: false,
             monocle_no_radius: false,
+            layer_animations: false,
+            layer_open_enabled: true,
             animations: true,
             animation_duration_focus: 0,
             animation_curve_focus: Default::default(),
@@ -348,6 +352,7 @@ pub struct MangoConfig {
     pub exec: Vec<String>,
     pub exec_once: Vec<String>,
     pub tag_rules: Vec<TagRuleConfig>,
+    pub(crate) layer_rules: Vec<LayerRule>,
     pub window_rules: Vec<WindowRuleConfig>,
     pub vars: ConfigVarTable,
     pub errors: ConfigErrorStore,
@@ -370,6 +375,7 @@ impl Default for MangoConfig {
             exec: Vec::new(),
             exec_once: Vec::new(),
             tag_rules: Vec::new(),
+            layer_rules: Vec::new(),
             window_rules: Vec::new(),
             vars: ConfigVarTable::new(),
             errors: ConfigErrorStore::new(),
@@ -587,5 +593,33 @@ impl TagRuleConfig {
             return false;
         }
         true
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct LayerRule {
+    namespace: Regex,
+    no_animation: Option<bool>,
+    open_enabled: Option<bool>,
+}
+impl MangoConfig {
+    pub(crate) fn animate_layer_open(&self, name: &str) -> bool {
+        let cfg = &self.layout;
+        if !(cfg.animations
+            && cfg.layer_animations
+            && cfg.animation_fade_in
+            && cfg.animation_duration_open > 0)
+        {
+            return false;
+        }
+        let mut disabled = false;
+        let mut enabled = cfg.layer_open_enabled;
+        for rule in &self.layer_rules {
+            if rule.namespace.is_match(name).unwrap_or(false) {
+                disabled = rule.no_animation.unwrap_or(disabled);
+                enabled = rule.open_enabled.unwrap_or(enabled);
+            }
+        }
+        enabled && !disabled
     }
 }

@@ -54,6 +54,7 @@ struct Panel {
     surface: LayerSurface,
     initial_layer: Layer,
     state: LayerSurfaceCachedState,
+    opening: std::cell::Cell<Option<std::time::Instant>>,
     mapping: Mapping,
     geometry: Geometry,
 }
@@ -90,7 +91,12 @@ impl LayerShell {
         }
     }
 
-    pub(crate) fn commit(&mut self, surface: &WlSurface, buffered: bool) -> bool {
+    pub(crate) fn commit(
+        &mut self,
+        surface: &WlSurface,
+        buffered: bool,
+        cfg: &crate::config::MangoConfig,
+    ) -> bool {
         let Some(panel) = self
             .panels
             .iter_mut()
@@ -113,6 +119,12 @@ impl LayerShell {
         } else {
             Mapping::Configured
         };
+        if was_mapped != buffered {
+            panel.opening.set(
+                (buffered && panel.is_upper() && cfg.animate_layer_open(panel.surface.namespace()))
+                    .then(std::time::Instant::now),
+            );
+        }
         if was_mapped && !buffered {
             panel.update_output_membership(false);
             with_states(surface, |states| {
@@ -306,6 +318,8 @@ impl LayerShell {
         output: &Output,
         output_origin: Point<i32, Logical>,
         pass: LayerPass,
+        cfg: &crate::config::LayoutConfig,
+        animating: &mut bool,
     ) -> Vec<WaylandSurfaceRenderElement<R>>
     where
         R::TextureId: Clone + 'static,
@@ -337,6 +351,21 @@ impl LayerShell {
                 }
             }
             if panel.is_upper() == above_windows {
+                let alpha = if let Some(start) = panel.opening.get() {
+                    let (alpha, pending) = crate::desktop::scene::opening_alpha(
+                        cfg,
+                        start.elapsed(),
+                        1.,
+                        !panel.is_upper() || !cfg.layer_animations,
+                    );
+                    if !pending {
+                        panel.opening.set(None);
+                    }
+                    *animating |= pending;
+                    alpha
+                } else {
+                    1.
+                };
                 elements.extend(render_elements_from_surface_tree::<
                     R,
                     WaylandSurfaceRenderElement<R>,
@@ -345,7 +374,7 @@ impl LayerShell {
                     surface,
                     origin.to_physical_precise_round(scale),
                     scale,
-                    1.0,
+                    alpha,
                     Kind::Unspecified,
                 ));
             }
@@ -395,6 +424,7 @@ impl WlrLayerShellHandler for Desktop {
             surface: LayerSurface::new(surface, namespace),
             initial_layer: layer,
             state: LayerSurfaceCachedState::default(),
+            opening: Default::default(),
             mapping: Mapping::New,
             geometry: Geometry::default(),
         });

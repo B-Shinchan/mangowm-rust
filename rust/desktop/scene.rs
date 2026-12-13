@@ -12,7 +12,7 @@ use smithay::{
 pub(super) mod focus;
 pub(crate) mod rounded;
 
-fn opening_alpha(
+pub(crate) fn opening_alpha(
     cfg: &crate::config::LayoutConfig,
     elapsed: std::time::Duration,
     target: f32,

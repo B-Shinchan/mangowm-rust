@@ -276,7 +276,14 @@ fn draw(
         } else {
             desktop
                 .layers
-                .render_elements(renderer, output, origin, front)
+                .render_elements(
+                    renderer,
+                    output,
+                    origin,
+                    front,
+                    &desktop.config.layout,
+                    &mut animating,
+                )
                 .into_iter()
                 .map(SpaceRenderElements::Surface)
                 .map(crate::desktop::scene::rounded::Rounded::plain)
@@ -318,7 +325,14 @@ fn draw(
             elements.extend(
                 desktop
                     .layers
-                    .render_elements(renderer, output, origin, LayerPass::Below)
+                    .render_elements(
+                        renderer,
+                        output,
+                        origin,
+                        LayerPass::Below,
+                        &desktop.config.layout,
+                        &mut animating,
+                    )
                     .into_iter()
                     .map(SpaceRenderElements::Surface)
                     .map(crate::desktop::scene::rounded::Rounded::plain),

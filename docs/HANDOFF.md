@@ -2,6 +2,8 @@
 
 Generation 221 is active. Do not reinstall 9c6c1e4. Keep 220 as fallback. Test newer changes in isolation until a new system build and attended transition. The system flake still needs reconciliation before a normal rebuild. Hardware checks must distinguish the running executable from main.
 
+The pending capture work needs lock and capture-shield isolation before publishing a capture global. The current portal backend failed at startup. Keep validation on synthetic surfaces. The acef5f5 detached candidate excludes the later layer fades. Layer pixel checks are in verified-acef5f5-*/extra/layer-final against the newer development binary.
+
 See timer-suite.log, timer-smoke.log and deadline-flake.log. Before activation verify the detached system outputs and retain the booted generation 221. Test VT handoff, retries and quiet operation on an attended native login.
 
 The latest isolated development validation includes focus, opening fade and radius rules. See logs/open-suite.log, open-smoke.log and verified-9c6c1e4-*/extra/open-*/check.log in the workspace. The latter directories use the new debug binary, separate from the earlier system build.

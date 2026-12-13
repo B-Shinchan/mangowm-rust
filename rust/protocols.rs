@@ -110,7 +110,7 @@ impl CompositorHandler for Desktop {
             let buffered = root_commit
                 && with_renderer_surface_state(surface, |state| state.buffer().is_some())
                     .unwrap_or(false);
-            if root_commit && self.layers.commit(&root, buffered) {
+            if root_commit && self.layers.commit(&root, buffered, &self.config) {
                 self.relayout();
             }
             self.update_window(&root, root_commit, buffered);

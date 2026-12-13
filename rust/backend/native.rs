@@ -1111,7 +1111,14 @@ impl NativeState {
             elements.extend(
                 desktop
                     .layers
-                    .render_elements(renderer, output, origin, front)
+                    .render_elements(
+                        renderer,
+                        output,
+                        origin,
+                        front,
+                        &desktop.config.layout,
+                        animating,
+                    )
                     .into_iter()
                     .map(wrap_layer),
             );
@@ -1132,7 +1139,14 @@ impl NativeState {
                 elements.extend(
                     desktop
                         .layers
-                        .render_elements(renderer, output, origin, LayerPass::Below)
+                        .render_elements(
+                            renderer,
+                            output,
+                            origin,
+                            LayerPass::Below,
+                            &desktop.config.layout,
+                            animating,
+                        )
                         .into_iter()
                         .map(wrap_layer),
                 );

@@ -140,12 +140,12 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "layer_animations",
-        DEFER_ANIMATION,
+        OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
     opt!("animation_type_open", DEFER_ANIMATION),
     opt!("animation_type_close", DEFER_ANIMATION),
-    opt!("layer_animation_type_open", DEFER_ANIMATION),
+    opt!("layer_animation_type_open", OptionHandling::Applied),
     opt!("layer_animation_type_close", DEFER_ANIMATION),
     opt!(
         "animation_fade_in",
@@ -839,9 +839,7 @@ fn is_valid_bind_flag_suffix(flags: &str) -> bool {
 
 pub(crate) fn rule_defer_reason(rule_type: &str) -> Option<&'static str> {
     match rule_type {
-        "layer_rule" | "monitor_rule" | "device_rule" => {
-            Some("rule matching beyond tag_rule and window_rule is not implemented yet")
-        }
+        "monitor_rule" | "device_rule" => Some("monitor and device rule matching is pending"),
         _ => None,
     }
 }
@@ -880,6 +878,12 @@ pub(crate) fn parse_and_apply_global(
                 _ => raw,
             };
             match key {
+                "layer_animation_type_open" => {
+                    if !matches!(raw, "none" | "fade") {
+                        return Some("layer opening geometry is pending");
+                    }
+                    targets.layout.layer_open_enabled = raw != "none";
+                }
                 "disable_trackpad" => {
                     if let Some(v) = parse_strict_bool(key, raw, file, line, raw_line, errors) {
                         targets.pointer.disable_trackpad = v;
@@ -1249,10 +1253,15 @@ fn apply_layout_option(
                 layout.no_border_when_single = v;
             }
         }
-        "animations" | "animation_fade_in" | "no_radius_when_single" | "monocle_no_radius" => {
+        "animations"
+        | "layer_animations"
+        | "animation_fade_in"
+        | "no_radius_when_single"
+        | "monocle_no_radius" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 match key {
                     "animations" => layout.animations = v,
+                    "layer_animations" => layout.layer_animations = v,
                     "animation_fade_in" => layout.animation_fade_in = v,
                     "no_radius_when_single" => layout.no_radius_when_single = v,
                     _ => layout.monocle_no_radius = v,
@@ -1720,7 +1729,7 @@ fn parse_ranged_f32(
     Some(value)
 }
 
-fn parse_strict_bool(
+pub(super) fn parse_strict_bool(
     key: &str,
     raw: &str,
     file: &str,

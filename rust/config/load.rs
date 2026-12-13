@@ -154,6 +154,7 @@ pub(crate) fn load_config(
         exec: state.exec,
         exec_once: state.exec_once,
         tag_rules: state.tag_rules,
+        layer_rules: state.layer_rules,
         window_rules: state.window_rules,
         vars: state.vars,
         errors: state.errors,
@@ -178,6 +179,7 @@ struct LoadState {
     exec: Vec<String>,
     exec_once: Vec<String>,
     tag_rules: Vec<crate::config::TagRuleConfig>,
+    layer_rules: Vec<crate::config::LayerRule>,
     window_rules: Vec<crate::config::WindowRuleConfig>,
     vars: ConfigVarTable,
     errors: ConfigErrorStore,
@@ -201,6 +203,7 @@ impl Default for LoadState {
             exec: Vec::new(),
             exec_once: Vec::new(),
             tag_rules: Vec::new(),
+            layer_rules: Vec::new(),
             window_rules: Vec::new(),
             vars: ConfigVarTable::new(),
             errors: ConfigErrorStore::new(),
@@ -468,7 +471,7 @@ impl LoadState {
             "source_optional" => {
                 self.include_child(file, line, raw_line, value, true, depth);
             }
-            rule_type @ ("tag_rule" | "window_rule" | "window_rule_once") => {
+            rule_type @ ("tag_rule" | "layer_rule" | "window_rule" | "window_rule_once") => {
                 let mut pairs = Vec::new();
                 for token in value.split(',') {
                     let token = token.trim();
@@ -1051,6 +1054,48 @@ impl LoadState {
                     }
                 }
             }
+            "layer_rule" => {
+                let mut name = "default";
+                let mut no_animation = None;
+                let mut open_enabled = None;
+                let Some(mut location) = fields.first() else {
+                    return;
+                };
+                for field in fields {
+                    match field.key {
+                        "layer_name" => {
+                            name = field.value;
+                            location = field;
+                        }
+                        "no_animation" => {
+                            no_animation = crate::config::schema::parse_strict_bool(
+                                "layer_rule.no_animation", field.value, file_str,
+                                field.line, field.raw_line, &mut self.errors,
+                            );
+                        }
+                        "animation_type_open" if matches!(field.value, "none" | "fade") => {
+                            open_enabled = Some(field.value == "fade");
+                        }
+                        key => self.record_unapplied(
+                            format!("layer_rule.{key}"), file, field.line,
+                            "layer geometry, close transitions, capture shields and effects are pending",
+                        ),
+                    }
+                }
+                match fancy_regex::Regex::new(name) {
+                    Ok(namespace) => self.layer_rules.push(crate::config::LayerRule {
+                        namespace,
+                        no_animation,
+                        open_enabled,
+                    }),
+                    Err(e) => self.errors.record_error(
+                        Some(file_str),
+                        location.line,
+                        Some(location.raw_line),
+                        format!("invalid layer_name regex: {e}"),
+                    ),
+                }
+            }
             "window_rule" | "window_rule_once" => {
                 if let Some((rule, deferred_notes)) = parse_window_rule_pairs(
                     fields,
@@ -1432,7 +1477,10 @@ struct TomlRuleItem {
 }
 
 fn is_supported_rule_type(rule_type: &str) -> bool {
-    matches!(rule_type, "tag_rule" | "window_rule" | "window_rule_once")
+    matches!(
+        rule_type,
+        "tag_rule" | "layer_rule" | "window_rule" | "window_rule_once"
+    )
 }
 
 fn non_key_bind_kind(conf_key: &str) -> Option<&'static str> {

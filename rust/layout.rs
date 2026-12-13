@@ -1,5 +1,6 @@
 pub mod dwindle;
 mod grid;
+pub(crate) mod resize;
 pub mod scroll;
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
@@ -81,6 +82,17 @@ impl Layout {
         count: usize,
         config: &LayoutConfig,
     ) -> Vec<Rectangle<i32, Logical>> {
+        self.arrange_weighted(size, count, config, None, &[])
+    }
+
+    pub(crate) fn arrange_weighted(
+        self,
+        size: Size<i32, Logical>,
+        count: usize,
+        config: &LayoutConfig,
+        ratios: Option<&resize::Ratios>,
+        clients: &[(u64, Rectangle<i32, Logical>)],
+    ) -> Vec<Rectangle<i32, Logical>> {
         if count == 0 || size.w <= 0 || size.h <= 0 {
             return Vec::new();
         }
@@ -131,7 +143,7 @@ impl Layout {
             ),
             Self::Deck | Self::VerticalDeck => deck(area, count, inner_main, mfact, nmaster),
             Self::Grid | Self::VerticalGrid => {
-                grid::grid(arranged_size, area, count, inner_main, inner_cross)
+                grid::grid(arranged_size, area, count, inner_main, inner_cross, ratios)
             }
             Self::Dwindle => {
                 let mut tree = DwindleTree::new();
@@ -159,10 +171,13 @@ impl Layout {
                 rects.into_iter().map(|(_, rect)| rect).collect()
             }
             Self::Fair | Self::VerticalFair => {
-                grid::fair(arranged_size, area, count, inner_main, inner_cross)
+                grid::fair(arranged_size, area, count, inner_main, inner_cross, ratios)
             }
         };
 
+        if let Some(ratios) = ratios {
+            ratios.apply_groups(self, nmaster, clients, &mut tiles);
+        }
         if self.is_vertical() {
             for rect in &mut tiles {
                 *rect = Rectangle::new(

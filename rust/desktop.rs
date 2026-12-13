@@ -5,6 +5,7 @@ mod output_state;
 pub(crate) mod scene;
 mod scratchpad;
 mod session;
+mod smart_window;
 mod tag_navigation;
 #[cfg(test)]
 mod tests;
@@ -1086,7 +1087,21 @@ impl Desktop {
         else {
             return;
         };
-        let operation = if resize {
+        let entry = &self.windows[index];
+        let operation = if resize && !entry.floating {
+            let state = self.state_for_name(entry.output_name.as_deref());
+            let tag = state.view.first();
+            let layout = state.layouts[tag];
+            if layout == Layout::Monocle {
+                return;
+            }
+            let local = point - entry.geometry.loc.to_f64();
+            let grab = (
+                local.x < f64::from(entry.geometry.size.w) / 2.,
+                local.y < f64::from(entry.geometry.size.h) / 2.,
+            );
+            DragOperation::TileResize { layout, tag, grab }
+        } else if resize {
             DragOperation::Resize(crate::window_state::resize_corner(
                 self.windows[index].geometry,
                 point,
@@ -1107,13 +1122,34 @@ impl Desktop {
         if self.drag.is_some() || self.session_lock.active() {
             return;
         }
-        if !self.windows[index].floating && !self.make_floating(index, false) {
+        let tiled = matches!(operation, DragOperation::TileResize { .. });
+        if !tiled && !self.windows[index].floating && !self.make_floating(index, false) {
             return;
         }
         let entry = &self.windows[index];
-        let Some(geometry) = entry.float_geometry else {
+        let geometry = if tiled {
+            entry.geometry
+        } else if let Some(g) = entry.float_geometry {
+            g
+        } else {
             return;
         };
+        if let DragOperation::TileResize {
+            layout: Layout::Dwindle,
+            tag,
+            ..
+        } = operation
+        {
+            let state = self
+                .output_states
+                .state_for_mut(entry.output_name.as_deref());
+            if !state.dwindle_trees[tag]
+                .as_mut()
+                .is_some_and(|tree| tree.begin_drag_resize(entry.id, geometry, point))
+            {
+                return;
+            }
+        }
         self.drag = Some(WindowDrag {
             id: entry.id,
             button,
@@ -1121,7 +1157,7 @@ impl Desktop {
             pointer: point,
             geometry,
         });
-        if matches!(operation, DragOperation::Resize(_))
+        if !matches!(operation, DragOperation::Move)
             && let Some(surface) = entry.window.toplevel()
         {
             surface.with_pending_state(|pending| pending.states.set(xdg_toplevel::State::Resizing));
@@ -1146,6 +1182,33 @@ impl Desktop {
         let Some(drag) = self.drag else {
             return;
         };
+        if let DragOperation::TileResize { layout, tag, grab } = drag.operation {
+            let delta = (point - drag.pointer).to_i32_round();
+            if delta.x == 0 && delta.y == 0 {
+                return;
+            }
+            let Some(entry) = self.windows.iter().find(|e| e.id == drag.id) else {
+                self.finish_drag(None);
+                return;
+            };
+            let state = self.state_for_name(entry.output_name.as_deref());
+            if state.view.first() != tag
+                || state.layouts[tag] != layout
+                || entry.floating
+                || !entry.mapped
+                || !state.view.intersects(entry.tags)
+            {
+                self.finish_drag(None);
+                return;
+            }
+            // Keep sub-pixel pointer motion until it makes up a logical pixel.
+            self.drag = Some(WindowDrag {
+                pointer: drag.pointer + delta.to_f64(),
+                ..drag
+            });
+            self.resize_tiled(drag.id, delta, Some((grab, point)));
+            return;
+        }
         if let Some(entry) = self.windows.iter_mut().find(|entry| entry.id == drag.id) {
             let next = drag.at(point, entry.window.toplevel());
             if entry.float_geometry == Some(next) {
@@ -1164,6 +1227,20 @@ impl Desktop {
             return;
         }
         self.drag = None;
+        if let DragOperation::TileResize {
+            layout: Layout::Dwindle,
+            tag,
+            ..
+        } = drag.operation
+            && let Some(entry) = self.windows.iter().find(|e| e.id == drag.id)
+            && let Some(tree) = self
+                .output_states
+                .state_for_mut(entry.output_name.as_deref())
+                .dwindle_trees[tag]
+                .as_mut()
+        {
+            tree.end_drag_resize();
+        }
         let destination = if matches!(drag.operation, DragOperation::Move) {
             self.space
                 .output_under(self.pointer_location())
@@ -1967,29 +2044,84 @@ impl Desktop {
         if dx == 0 && dy == 0 {
             return;
         }
-        let Some((client_id, client_geom)) = self.focused_client_id_and_geom() else {
+        if let Some(id) = self.focused_client_id() {
+            self.resize_tiled(id, (dx, dy).into(), None);
+        }
+    }
+
+    fn resize_tiled(
+        &mut self,
+        id: u64,
+        delta: Point<i32, Logical>,
+        pointer: Option<((bool, bool), Point<f64, Logical>)>,
+    ) {
+        let Some(entry) = self.windows.iter().find(|entry| {
+            entry.id == id && !entry.floating && entry.presentation == Presentation::Tiled
+        }) else {
             return;
         };
-        let name = self.active_output_name();
-        let changed = {
-            let state = self.output_states.state_for_mut(name.as_deref());
-            let tag_idx = state.view.first();
-            let layout = state.layouts[tag_idx];
-            if layout == Layout::Dwindle {
-                state.dwindle_trees[tag_idx]
-                    .as_mut()
-                    .is_some_and(|tree| tree.resize_step(client_id, dx, dy))
-            } else if let Some(axis) = scroller_orientation(layout) {
-                let ignore_single = state.scroller_defaults[tag_idx].ignore_proportion_single;
-                state.scroller_states[tag_idx].as_mut().is_some_and(|st| {
-                    st.resize_step(client_id, axis, client_geom, dx, dy, ignore_single)
+        let output = entry.output_name.clone();
+        let name = output.as_deref();
+        let state = self.output_states.state_for_mut(name);
+        let idx = state.view.first();
+        let layout = state.layouts[idx];
+        let changed = if layout == Layout::Dwindle {
+            state.dwindle_trees[idx]
+                .as_mut()
+                .is_some_and(|tree| match pointer {
+                    Some((_, pos)) => tree.update_drag_resize(pos),
+                    None => tree.resize_step(id, delta.x, delta.y),
                 })
-            } else {
-                false
-            }
+        } else if let Some(axis) = scroller_orientation(layout) {
+            let ignore = state.scroller_defaults[idx].ignore_proportion_single;
+            state.scroller_states[idx].as_mut().is_some_and(|st| {
+                st.resize_step(id, axis, entry.geometry, delta.x, delta.y, ignore)
+            })
+        } else if layout == Layout::Monocle {
+            false
+        } else {
+            let clients: Vec<_> = self
+                .windows
+                .iter()
+                .filter(|e| {
+                    e.mapped
+                        && !e.minimized()
+                        && !e.floating
+                        && e.output_name.as_deref() == name
+                        && e.presentation == Presentation::Tiled
+                        && state.view.intersects(e.tags)
+                })
+                .map(|e| (e.id, e.geometry))
+                .collect();
+            let Some(index) = clients.iter().position(|c| c.0 == id) else {
+                return;
+            };
+            let req = crate::layout::resize::Resize {
+                layout,
+                masters: state.master_counts[idx],
+                clients: &clients,
+                index,
+                delta,
+                grab: pointer.map(|p| p.0),
+            };
+            state.ratios[idx]
+                .get_or_insert_with(Default::default)
+                .resize(req, &mut state.master_factors[idx]);
+            true
         };
         if changed {
             self.relayout();
+            // Upstream suppresses movement easing during keyboard resize steps too.
+            if pointer.is_none() {
+                for e in &self.windows {
+                    if !e.floating
+                        && e.output_name == output
+                        && self.space.element_location(&e.window).is_some()
+                    {
+                        e.motion.reset();
+                    }
+                }
+            }
         }
     }
 

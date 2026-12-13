@@ -22,6 +22,7 @@ pub(crate) struct OutputState {
     pub(crate) enable_gaps: bool,
     pub(crate) layouts: [Layout; MAX_TAGS],
     pub(crate) master_counts: [usize; MAX_TAGS],
+    pub(crate) ratios: [Option<Box<crate::layout::resize::Ratios>>; MAX_TAGS],
     pub(crate) master_factors: [f32; MAX_TAGS],
     pub(crate) scroller_defaults: [TagScrollerDefaults; MAX_TAGS],
     pub(crate) render_borders: [bool; MAX_TAGS],
@@ -49,6 +50,7 @@ impl OutputState {
             master_counts: std::array::from_fn(|index| {
                 config.resolve_tag_settings(index + 1, monitor).master_count
             }),
+            ratios: std::array::from_fn(|_| None),
             master_factors: std::array::from_fn(|index| {
                 config
                     .resolve_tag_settings(index + 1, monitor)
@@ -132,6 +134,7 @@ impl OutputState {
         let resolved = config.resolve_tag_settings(slot_idx + 1, monitor);
         self.layouts[slot_idx] = resolved.layout;
         self.master_counts[slot_idx] = resolved.master_count;
+        self.ratios[slot_idx] = None;
         self.master_factors[slot_idx] = resolved.master_factor;
         self.scroller_defaults[slot_idx] = TagScrollerDefaults {
             default_proportion: resolved.scroller_default_proportion,
@@ -157,6 +160,7 @@ impl OutputState {
         }
         self.layouts[dst_idx] = self.layouts[src_idx];
         self.master_counts[dst_idx] = self.master_counts[src_idx];
+        self.ratios[dst_idx] = self.ratios[src_idx].take();
         self.master_factors[dst_idx] = self.master_factors[src_idx];
         self.scroller_defaults[dst_idx] = self.scroller_defaults[src_idx];
         self.render_borders[dst_idx] = self.render_borders[src_idx];
@@ -318,6 +322,9 @@ impl OutputRegistry {
 
     pub(crate) fn remove_client_layout_states(&mut self, client_id: u64, cfg: &LayoutConfig) {
         let clear_state = |state: &mut OutputState| {
+            for r in state.ratios.iter_mut().flatten() {
+                r.forget(client_id);
+            }
             for tree in state.dwindle_trees.iter_mut().flatten() {
                 tree.remove(client_id, cfg);
             }
@@ -341,6 +348,9 @@ impl OutputRegistry {
         let state = self.state_for_mut(output_name);
         for idx in 0..MAX_TAGS {
             if !tags.intersects(TagSet::single(idx)) {
+                if let Some(r) = &mut state.ratios[idx] {
+                    r.forget(client_id);
+                }
                 if let Some(tree) = &mut state.dwindle_trees[idx] {
                     tree.remove(client_id, cfg);
                 }

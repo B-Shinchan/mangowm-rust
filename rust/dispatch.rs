@@ -47,6 +47,8 @@ pub(crate) enum DispatchAction {
         backwards: bool,
         skip_master: bool,
     },
+    SmartMoveWin(Direction),
+    SmartResizeWin(Direction),
     ResizeWin(AxisChange, AxisChange),
     MoveWin(AxisChange, AxisChange),
     ToggleRenderBorder,
@@ -107,8 +109,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "create_virtual_output",
     "destroy_all_virtual_output",
     "moveresize",
-    "smartmovewin",
-    "smartresizewin",
     "toggle_named_scratchpad",
     "toggle_special_tag",
     "tag_special_tag",
@@ -386,6 +386,12 @@ impl DispatchAction {
                 backwards: true,
                 skip_master: false,
             },
+            ["smartmovewin", dir] => {
+                Self::SmartMoveWin(cardinal_direction(dir).ok_or("invalid move direction")?)
+            }
+            ["smartresizewin", dir] => {
+                Self::SmartResizeWin(cardinal_direction(dir).ok_or("invalid resize direction")?)
+            }
             ["resizewin", width, height] => {
                 Self::ResizeWin(AxisChange::parse(width)?, AxisChange::parse(height)?)
             }

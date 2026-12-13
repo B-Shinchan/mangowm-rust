@@ -276,6 +276,13 @@ assert geometry(call("get", "focusing-client")) == original
 assert call("dispatch", "togglefloating") == {"success": True}
 assert geometry(call("get", "focusing-client")) == (60, 40, 300, 230)
 assert call("dispatch", "togglefloating") == {"success": True}
+assert call("dispatch", "smartmovewin,right") == {"success": True}
+moved = call("get", "focusing-client")
+assert moved["is_floating"] and moved["x"] > 60, moved
+assert call("dispatch", "smartresizewin,down") == {"success": True}
+grown = call("get", "focusing-client")
+assert grown["height"] > moved["height"] and grown["width"] == moved["width"], grown
+assert call("dispatch", "togglefloating") == {"success": True}
 assert call("dispatch", "minimized") == {"success": True}
 hidden = call("get", "client", str(client["id"]))
 assert hidden["is_minimized"] and hidden["is_scratchpad"]
@@ -495,6 +502,18 @@ try:
     for index in range(len(names)):
         assert call("dispatch", "switch_layout") == {"success": True}
         assert call("get", "monitor", monitor)["layout_index"] == index
+
+    def tiled_geometry():
+        clients = call("get", "all-clients")["clients"]
+        assert len(clients) == 3 and not any(c["is_floating"] for c in clients)
+        return {c["id"]: tuple(c[k] for k in ("x", "y", "width", "height")) for c in clients}
+
+    for name in names:
+        assert call("dispatch", f"setlayout,{name}") == {"success": True}
+        before = tiled_geometry()
+        assert call("dispatch", "resizewin,+32,+28") == {"success": True}
+        after = tiled_geometry()
+        assert (before != after) == (name != "monocle"), (name, before, after)
 finally:
     for process in extra_clients:
         if process.poll() is None:

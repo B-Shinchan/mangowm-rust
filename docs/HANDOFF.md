@@ -1,6 +1,6 @@
 # Continuation
 
-13 December 2026. Native gamma leases landed in d5097db. Window openings now use the configured geometry, duration and easing. Generation 224 still runs 77f6507. Test the new native package after a user-controlled boot. Check Dux Night Light status and restoration, opening motion, and the updated 14 layout bindings on physical input. Keep generation 224 and Niri available.
+13 December 2026. Generation 225 runs 413f9de. Night Light reported enabled at 4000 K. Keep Niri and generation 225 available. The next build includes 4c3b3a3, tiled resize, smart floating commands and package checks. After a user-controlled boot, confirm the running executable before testing three windows with layout shortcuts and Super + right drag. Compare tag transitions, uneven Fair tracks and ratio restoration with C. Physical animation quality and gamma restoration remain open.
 
 Earlier checkpoints follow.
 

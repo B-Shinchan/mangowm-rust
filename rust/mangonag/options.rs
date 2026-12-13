@@ -594,4 +594,247 @@ mod tests {
         assert!(parse_err(&["positional"]).contains("unknown option"));
         assert!(parse_err(&[""]).contains("empty argument"));
     }
+
+    #[test]
+    fn table_driven_quoting_equals_and_special_values_preserve_literal_args() {
+        struct QuotingCase<'a> {
+            args: &'a [&'a str],
+            text: &'a str,
+            output: Option<&'a str>,
+            cmd: Option<&'a str>,
+        }
+
+        let cases = [
+            QuotingCase {
+                args: &["-m", "'single' \"double\" \\backslash = keep"],
+                text: "'single' \"double\" \\backslash = keep",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["--message=key=val=2"],
+                text: "key=val=2",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["-mkey=val=2"],
+                text: "key=val=2",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["-m", "-leading-dash"],
+                text: "-leading-dash",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["--message=-leading-dash"],
+                text: "-leading-dash",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["-m… UTF-8"],
+                text: "… UTF-8",
+                output: None,
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["-o", "HDMI-A=1", "-f", "JetBrains Mono 11"],
+                text: "",
+                output: Some("HDMI-A=1"),
+                cmd: None,
+            },
+            QuotingCase {
+                args: &["-b", "-Edit=", "nvim +12 '/tmp/my \"file\".conf'"],
+                text: "",
+                output: None,
+                cmd: Some("nvim +12 '/tmp/my \"file\".conf'"),
+            },
+            QuotingCase {
+                args: &["--button=Check=1", "sh -c 'echo \"ok\" --flag'"],
+                text: "",
+                output: None,
+                cmd: Some("sh -c 'echo \"ok\" --flag'"),
+            },
+        ];
+
+        for case in &cases {
+            let parsed = parse_some(case.args);
+            assert_eq!(parsed.text, case.text, "args={:?}", case.args);
+            assert_eq!(
+                parsed.output.as_deref(),
+                case.output,
+                "args={:?}",
+                case.args
+            );
+            assert_eq!(
+                parsed.buttons[0].command.as_deref(),
+                case.cmd,
+                "args={:?}",
+                case.args
+            );
+        }
+
+        // Button followed by a flag does not steal the flag as a command; `-h` short-circuits.
+        let flagged_btn = parse_some(&["-b", "Edit", "-m", "Next"]);
+        assert_eq!(flagged_btn.text, "Next");
+        assert_eq!(
+            flagged_btn.buttons[0],
+            Button {
+                text: "Edit".into(),
+                command: None,
+                terminal: true,
+                dismiss: true,
+            }
+        );
+        assert!(parse(&["-h", "--not-evaluated"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn table_driven_repeated_switches_keep_last_scalar_and_single_stdin_read() {
+        struct RepeatedCase<'a> {
+            args: &'a [&'a str],
+            text: &'a str,
+            output: &'a str,
+            font: &'a str,
+            second_cmd: Option<&'a str>,
+            button_count: usize,
+        }
+
+        let cases = [
+            RepeatedCase {
+                args: &[
+                    "-m",
+                    "first",
+                    "--message=second",
+                    "-o",
+                    "DP-1",
+                    "-o",
+                    "eDP-1",
+                    "-f",
+                    "sans 9",
+                    "--font=mono 12",
+                ],
+                text: "second",
+                output: "eDP-1",
+                font: "mono 12",
+                second_cmd: None,
+                button_count: 1,
+            },
+            RepeatedCase {
+                args: &[
+                    "-m",
+                    "stale",
+                    "-m",
+                    "",
+                    "-o",
+                    "DP-1",
+                    "--output=HDMI-A-2",
+                    "-s",
+                    "Hide",
+                    "-s",
+                    "",
+                ],
+                text: "",
+                output: "HDMI-A-2",
+                font: "monospace 13",
+                second_cmd: None,
+                button_count: 0,
+            },
+            RepeatedCase {
+                args: &[
+                    "-s",
+                    "",
+                    "--dismiss-button=Done",
+                    "-T",
+                    "1000",
+                    "-T",
+                    "0",
+                    "-T",
+                    "250",
+                    "-b",
+                    "One",
+                    "-B",
+                    "Two",
+                    "cmd2",
+                ],
+                text: "",
+                output: "",
+                font: "monospace 13",
+                second_cmd: Some("cmd2"),
+                button_count: 3,
+            },
+        ];
+
+        for case in &cases {
+            let parsed = parse_some(case.args);
+            assert_eq!(parsed.text, case.text, "args={:?}", case.args);
+            assert_eq!(
+                parsed.output.as_deref().unwrap_or(""),
+                case.output,
+                "args={:?}",
+                case.args
+            );
+            assert_eq!(parsed.font, case.font, "args={:?}", case.args);
+            assert_eq!(
+                parsed.buttons.len(),
+                case.button_count,
+                "args={:?}",
+                case.args
+            );
+            if let Some(cmd) = case.second_cmd {
+                assert_eq!(parsed.buttons[1].command.as_deref(), Some(cmd));
+            }
+        }
+
+        // Repeated `-l` reads stdin once regardless of position relative to `-m`, matching single `-l`.
+        let stdin = "line 1\nline 2\n";
+        let single_l = parse_with_stdin(&["-m", "Header", "-l"], stdin)
+            .unwrap()
+            .unwrap();
+        let repeated_l = parse_with_stdin(&["-l", "-m", "Header", "--detailed-message"], stdin)
+            .unwrap()
+            .unwrap();
+        assert_eq!(single_l.text, "Header\nline 1\nline 2");
+        assert_eq!(repeated_l.text, single_l.text);
+
+        // Clearing message with `-m ""` before `-l` avoids a leading blank line.
+        let cleared_before_l =
+            parse_with_stdin(&["-m", "old", "--message=", "-l"], "only details\n")
+                .unwrap()
+                .unwrap();
+        assert_eq!(cleared_before_l.text, "only details");
+    }
+
+    #[test]
+    fn table_driven_invalid_inputs_report_explicit_diagnostics() {
+        let cases: &[(&[&str], &str)] = &[
+            (&["--=foo"], "unknown option --"),
+            (&["--unknown="], "unknown option --unknown"),
+            (&["-é"], "unknown option -é"),
+            (&["-="], "unknown option -="),
+            (&["-m", "ok", ""], "unexpected empty argument"),
+            (&["-m", "ok", "extra"], "unknown option extra"),
+            (&["-b", "Btn", "cmd", "stray"], "unknown option stray"),
+            (&["-T", " 100 "], "invalid timeout"),
+            (&["-T", "100ms"], "invalid timeout"),
+            (&["-T", "-0"], "invalid timeout"),
+            (&["-e", "TOP"], "unknown edge TOP"),
+            (&["-t", "ERROR"], "unknown notification type ERROR"),
+            (&["-y", "TOP"], "unknown layer TOP"),
+            (&["--help=anything"], "--help does not take a value"),
+            (&["-lno"], "-l does not take a value"),
+        ];
+
+        for (args, expected_substr) in cases {
+            let err = parse_err(args);
+            assert!(
+                err.contains(expected_substr),
+                "args={args:?}: expected {expected_substr:?} in {err:?}"
+            );
+        }
+    }
 }

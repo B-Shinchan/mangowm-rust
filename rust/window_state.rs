@@ -161,6 +161,11 @@ pub(crate) fn constrain_floating_location(
 pub(crate) enum DragOperation {
     Move,
     Resize(ResizeEdge),
+    TileResize {
+        layout: crate::layout::Layout,
+        tag: usize,
+        grab: (bool, bool),
+    },
 }
 
 #[derive(Clone, Copy)]

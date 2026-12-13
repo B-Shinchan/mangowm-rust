@@ -139,10 +139,11 @@ deck_tab_mode=1
   - `set_proportion`, `switch_proportion_preset`, and `resizewin` adjust `scroller` and `vertical_scroller` strip proportions.
   - `resizewin` and pointer-drag split resizing adjust `dwindle` split ratios.
   - `resizewin` resizes floating windows.
-- **Incomplete in the current Rust port**:
-  - `resizewin` does not resize individual tiled clients in `tile`, `right_tile`, `vertical_tile`, `center_tile`, `deck`, `vertical_deck`, `grid`, `vertical_grid`, `fair`, `vertical_fair`, or `monocle` (use `setmfact` for master-stack ratio).
-  - `smartresizewin` is not yet implemented (`UNIMPLEMENTED_DISPATCHES`).
-  - Per-client `master_size_weight` / `stack_size_weight` inner-weight resizing (`resize_tile_master_*` in C) and saved resize proportions (`src/layout/tag_ratio.c`) are not yet implemented.
+  - In Tile, Right Tile, Vertical Tile and Center Tile, `resizewin` and a bound resize drag change the master split and the relative sizes of clients within a column or row. Deck changes the master split while keeping the stack overlapped.
+  - Grid and Fair share adjustable row and column boundaries, including their vertical variants. Monocle has no divider.
+  - `smartmovewin` and `smartresizewin` switch the focused window to floating mode and step in a cardinal direction. They account for work area edges, gaps and nearby floating windows.
+
+Sizing state belongs to the output and tag. Exact ratio restoration after changing the client set and uneven Fair tracks still need comparison with upstream.
 
 ---
 

@@ -217,10 +217,12 @@ impl Desktop {
                 tiled_entries
                     .iter()
                     .map(|(id, _, _, _, _)| *id)
-                    .zip(layout.arrange_with_config(
+                    .zip(layout.arrange_weighted(
                         bounds.size,
                         tiled_entries.len(),
                         &layout_config,
+                        self.output_states.state_for(Some(&out_name)).ratios[tag_index].as_deref(),
+                        &vis_pairs,
                     ))
                     .collect()
             };

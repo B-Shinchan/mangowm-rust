@@ -140,6 +140,8 @@ impl Desktop {
                 backwards,
                 skip_master,
             } => self.cycle_focus(backwards, skip_master),
+            DispatchAction::SmartMoveWin(dir) => self.smart_window(dir, false),
+            DispatchAction::SmartResizeWin(dir) => self.smart_window(dir, true),
             DispatchAction::ResizeWin(width, height) => self.resize_focused(width, height),
             DispatchAction::MoveWin(x, y) => self.move_focused(x, y),
             DispatchAction::ToggleRenderBorder => self.toggle_render_border(),

@@ -1377,7 +1377,7 @@ impl Desktop {
         }
     }
 
-    pub(crate) fn cycle_focus(&mut self, backwards: bool) {
+    pub(crate) fn cycle_focus(&mut self, backwards: bool, skip_master: bool) {
         let Some(active_name) = self.active_output_name() else {
             return;
         };
@@ -1385,6 +1385,9 @@ impl Desktop {
         let tag_idx = state.view.first();
         // Keep references until the destination is known. Look up strip positions
         // once instead of repeatedly scanning all clients for each column.
+        // Master slots are assigned in tiling order, before scroller sorting.
+        // Keep skipped entries in the ring so a master can be the starting point.
+        let mut masters = state.master_counts[tag_idx];
         let mut windows: Vec<_> = self
             .windows
             .iter()
@@ -1394,12 +1397,19 @@ impl Desktop {
                     && e.output_name.as_deref() == Some(active_name.as_str())
                     && state.view.intersects(e.tags)
             })
+            .map(|entry| {
+                let master = !entry.floating && masters > 0;
+                if master {
+                    masters -= 1;
+                }
+                (entry, master)
+            })
             .collect();
         if windows
             .iter()
-            .any(|e| e.presentation == Presentation::Fullscreen)
+            .any(|(e, _)| e.presentation == Presentation::Fullscreen)
         {
-            windows.retain(|e| e.presentation == Presentation::Fullscreen);
+            windows.retain(|(e, _)| e.presentation == Presentation::Fullscreen);
         }
         if scroller_orientation(state.layouts[tag_idx]).is_some()
             && let Some(scroller) = &state.scroller_states[tag_idx]
@@ -1411,23 +1421,23 @@ impl Desktop {
                 .map(|(index, id)| (id, index))
                 .collect();
             // Stable ordering keeps floating clients in insertion order at the end.
-            windows.sort_by_key(|e| positions.get(&e.id).copied().unwrap_or(usize::MAX));
+            windows.sort_by_key(|(e, _)| positions.get(&e.id).copied().unwrap_or(usize::MAX));
         }
         let current = state.focus_by_tag[tag_idx]
             .as_ref()
-            .and_then(|focus| windows.iter().position(|e| &e.window == focus));
-        let next = if backwards {
-            current
-                .and_then(|index| index.checked_sub(1))
-                .and_then(|index| windows.get(index))
-                .or_else(|| windows.last())
-        } else {
-            current
-                .and_then(|index| windows.get(index + 1))
-                .or_else(|| windows.first())
-        };
-        if let Some(next) = next {
-            self.focus_from_navigation(next.window.clone());
+            .and_then(|focus| windows.iter().position(|(e, _)| &e.window == focus));
+        let len = windows.len();
+        if len == 0 {
+            return;
+        }
+        let start = current.unwrap_or(if backwards { 0 } else { len - 1 });
+        for step in 1..=len {
+            let index = (start + if backwards { len - step } else { step }) % len;
+            let (entry, master) = windows[index];
+            if Some(index) != current && !(skip_master && master) {
+                self.focus_from_navigation(entry.window.clone());
+                return;
+            }
         }
     }
 
@@ -1503,7 +1513,7 @@ impl Desktop {
             && !selected_floating
             && matches!(direction, Direction::Left | Direction::Right)
         {
-            self.cycle_focus(direction == Direction::Left);
+            self.cycle_focus(direction == Direction::Left, false);
             return;
         }
         if selected_presentation != Presentation::Tiled

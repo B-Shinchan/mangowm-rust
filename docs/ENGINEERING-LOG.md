@@ -79,3 +79,11 @@ Compared bind_to_view, view_shift_tag and client_switch_view with dispatch parsi
 The standalone Nix build uses older glibc than the native shell's exported Mesa. LD_DEBUG confirmed a failed GLIBC_2.43 lookup. The dev shell now selects its paired driver when inheriting a single Nix Mesa path. Non-Mesa paths and explicit vendor lists remain untouched. The standalone package built from the navigation source passed the package checks. With inherited EGL cleared it also passed isolated keyboard tests using the host bindings and DMS styling with startup and spawn actions removed, three Wayland clients, direct layout keys, a full cycle and movement between tags. See logs/profile-check/nav3.log. This did not exercise the live GPU or DMS process.
 
 Flake evaluation and both nested Xvfb orientations passed using the development shell without a manual Mesa override. See logs/scope-{suite,nix,smoke}.log.
+
+## 13 December 2026 · Detached native build and stack navigation
+
+Built NixOS from 9c6c1e4e9f981987c0abeb7960b77540a046ba69. System h50x68gbhnq5mnk3n59l9iz0wfvs0p66, package lzbls0b21sv6l3hgikny5chg3ay34742. No activation. Both packaged Xvfb orientations passed. The host binding profile with startup commands removed cycled 14 layouts with three clients and switched and moved tags. Pixel sampling verified four rounded corners, focus colors and dimming. These checks do not measure KMS or establish geometry parity. CI passed.
+
+Development checks included ten repeated UTF-8 transfers and three isolated cliphist round trips. The external regression runner clipped a 1280×800 surface on its small default Xvfb screen. Specifying 1600×1000 fixed the affected checks, including pointer confinement, focus, decorations, primary selection and experimental single-output lock. Keep production locking gated. DMS still reports missing gamma control and background effects.
+
+Upstream cec51465 adds stack-only focus navigation. Count visible tiled masters before sorting by scroller position, allow floating targets and preserve focus when no other target qualifies. Tested forward, reverse, wrap and two master slots after 9c6c1e4. Both feature sets passed 133 tests each, formatting, strict lint, login checks and both nested smoke screens. See stack-suite.log and stack-smoke.log in workspace logs. The installed session has none of these new changes.

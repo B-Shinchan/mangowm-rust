@@ -43,7 +43,10 @@ pub(crate) enum DispatchAction {
     CenterWin,
     FocusId(u64),
     FocusLast,
-    FocusStack(bool),
+    FocusStack {
+        backwards: bool,
+        skip_master: bool,
+    },
     ResizeWin(AxisChange, AxisChange),
     MoveWin(AxisChange, AxisChange),
     ToggleRenderBorder,
@@ -367,17 +370,22 @@ impl DispatchAction {
                 Self::FocusLast
             }
             ["focusstack", direction] => {
-                if direction.eq_ignore_ascii_case("next") {
-                    Self::FocusStack(false)
-                } else if direction.eq_ignore_ascii_case("prev")
-                    || direction.eq_ignore_ascii_case("previous")
-                {
-                    Self::FocusStack(true)
-                } else {
-                    return Err("invalid focus direction");
+                let (backwards, skip_master) = match direction.to_ascii_lowercase().as_str() {
+                    "next" => (false, false),
+                    "prev" | "previous" => (true, false),
+                    "stack_next" => (false, true),
+                    "stack_prev" => (true, true),
+                    _ => return Err("invalid focus direction"),
+                };
+                Self::FocusStack {
+                    backwards,
+                    skip_master,
                 }
             }
-            ["focusstack"] => Self::FocusStack(true),
+            ["focusstack"] => Self::FocusStack {
+                backwards: true,
+                skip_master: false,
+            },
             ["resizewin", width, height] => {
                 Self::ResizeWin(AxisChange::parse(width)?, AxisChange::parse(height)?)
             }

@@ -1,4 +1,7 @@
 # Project state · 13 December 2026
+
+The replacement NixOS system at 9c6c1e4 passed detached build and nested checks. Generation 220 still runs 336e71c. The subsequent stack-only focus actions are outside the replacement. Earlier candidates below are historical.
+
 The native test candidate is 4de3038. Main also includes the native queue and watcher changes at 125f461 and synchronized monitor views. Do not attribute newer changes to that candidate. See the latest log entries.
 13 December movement checkpoint. Both nested orientations and the two 132-test suites passed after the fullscreen movement fix. One earlier clipboard transfer failed. See the log before assessing reliability.
 

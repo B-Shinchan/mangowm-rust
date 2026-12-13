@@ -378,6 +378,17 @@ try:
     # Move the same window in both directions. The compositor swaps entries,
     # so the original vector index no longer identifies the moved window.
     initial_order = [c["id"] for c in call("get", "all-clients")["clients"]]
+    for action, index in [("stack_next", 1), ("stack_next", 2), ("stack_next", 1),
+                          ("stack_prev", 2), ("next", 0)]:
+        assert call("dispatch", f"focusstack,{action}") == {"success": True}
+        assert call("get", "focusing-client")["id"] == initial_order[index], action
+    assert call("dispatch", "incnmaster,1") == {"success": True}
+    for action in ("stack_next", "STACK_PREV"):
+        assert call("dispatch", f"focusstack,{action}") == {"success": True}
+        assert call("get", "focusing-client")["id"] == initial_order[2]
+    assert call("dispatch", "incnmaster,-1") == {"success": True}
+    assert call("dispatch", "focusstack,next") == {"success": True}
+    assert call("get", "focusing-client")["id"] == initial_order[0]
     for mode in ("togglefullscreen", "togglemaximizescreen"):
         assert call("dispatch", mode) == {"success": True}
         for action in ("exchange_client,right", "move_client,right"):

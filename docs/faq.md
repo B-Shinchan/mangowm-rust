@@ -1,138 +1,109 @@
 ---
 title: FAQ
-description: Frequently asked questions and troubleshooting.
+description: Frequently asked questions, limitations, and troubleshooting for Mango Rust.
 ---
 
-### How do I arrange tiled windows with my mouse?
+### Is Mango Rust ready for daily or production use?
 
-You can enable the `drag_tile_to_tile` option in your config. This allows you to drag a tiled window onto another to swap them.
-
-```ini
-drag_tile_to_tile=1
-```
+No. Mango Rust (`0.1.0-alpha.1`) is a pre-release alpha port of upstream Mango `0.19.13` and is **not** at feature parity or production-ready. Core tag/layout management, bindings, `mmsg` IPC, `mangonag`, and nested Winit execution are active, while native hardware multi-monitor/hotplug/VT recovery, capture, production session locking, blur, and full animations remain incomplete or under verification. See [Scope and Status](../README.md#what-works-today) and the [port inventory](port-inventory.md).
 
 ---
 
-### Why is my background blurry or why does blur look wrong?
+### Why do screenshots, screen sharing, blur, or session locking not work?
 
-Blur applies to the transparent areas of windows. To disable it entirely, set `blur=0`.
+Those subsystems are not yet ready in Mango Rust:
 
-If you are experiencing **performance issues with blur**, make sure `blur_optimized=1` (the default). This caches the wallpaper as the blur background, which is much cheaper on the GPU:
-
-```ini
-blur_optimized=1
-```
+- **Screen capture & portals:** `ext-image-copy-capture-v1` and `zwlr-screencopy-manager-v1` are not published yet, so `xdg-desktop-portal-wlr` fails to find a capture backend for ScreenCast and Screenshot requests.
+- **Session locking:** `ext-session-lock-v1` in [`rust/protocols/lock.rs`](../rust/protocols/lock.rs) is disabled by default and gated behind `MANGO_TEST_SESSION_LOCK=1` strictly for isolated disposable testing. Do not rely on it to lock a live session.
+- **Blur & animations:** Background blur (`blur`, `blur_layer`, `blur_optimized`), layer shadows, and open/move/close/tag/overview geometry animations are still pending. (Focus opacity/border/dim transitions and client/upper-layer opening fades are implemented.)
 
 ---
 
-### Blur shows my wallpaper instead of the real background content
+### Why does `mango -p` reject my upstream Mango config or warn about `unapplied_options`?
 
-This is expected behavior when `blur_optimized=1` (the default). The optimizer caches the wallpaper to reduce GPU load — windows will blur against the wallpaper rather than the actual content stacked beneath them.
+Upstream C Mango `0.19.13` parses numbers with `atoi`/`atof` (coercing bad tokens to `0`) and silently clamps out-of-range settings. Mango Rust intentionally rejects malformed numbers, out-of-range values, unknown keysyms or modifiers, malformed `spawn` quoting, empty TOML binding actions (`"MOD+K" = ""`), and binding conflicts with exact `file:line` error diagnostics.
 
-If you want blur to composite against the true background (i.e., show whatever is actually behind the window), set:
-
-```ini
-blur_optimized=0
-```
-
-> **Warning:** Disabling `blur_optimized` significantly increases GPU consumption and may cause rendering lag, especially on lower-end hardware.
+If a valid upstream option parses cleanly but prints in the `unapplied_options` summary, that key is recognized by the schema but its runtime subsystem is not yet wired. See the [port inventory](port-inventory.md) for current option and subsystem status.
 
 ---
 
-### My games are lagging or stuttering
+### Where does Mango Rust look for configuration files, and how do `.conf`, `.toml`, and `source` work?
 
-Try enabling **SyncObj** timeline support.
+Mango Rust checks paths in this order:
 
-```ini
-sync_obj_enable=1
-```
+1. `-c FILE` / `--config FILE`
+2. `$XDG_CONFIG_HOME/mango/config.conf`, then `$XDG_CONFIG_HOME/mango/config.toml` (or `~/.config/mango/config.{conf,toml}` if `XDG_CONFIG_HOME` is unset)
+3. `/etc/mango/config.conf`, then `/etc/mango/config.toml`
 
----
-
-### My games have high input latency
-
-You can enable **Tearing** (similar to VSync off).
-
-First, enable it globally:
-
-```ini
-allow_tearing=1
-```
-
-Then force it for your specific game:
-
-```ini
-window_rule=force_tearing:1,title:Counter-Strike 2
-```
-
-> **Warning:** Some graphics cards require setting `env=WLR_DRM_NO_ATOMIC,1` in config before mango starts for tearing to work. 
-> See [Monitors — Tearing](/wm/configuration/monitors#tearing-game-mode) for details.
+If a config file has no `.conf` or `.toml` extension, Mango Rust skips leading `#` comments and whitespace and treats it as TOML if the first non-comment character is `[` (matching upstream format sniffing). Relative `source` and `source_optional` paths resolve relative to the including file's parent directory (following symlinks up to 40 hops for Nix/Home Manager).
 
 ---
 
-### The cursor escapes to another monitor when playing a fullscreen game
+### How do I test safely without breaking my current desktop session?
 
-Some X11 games (typically Proton/Wine titles, e.g. Satisfactory) capture the mouse by hiding the cursor and grabbing the pointer with `confine_to`. Xwayland emulates that with a locked pointer constraint, and that lock can be dropped by Xwayland itself (when the game releases the X11 confine while keeping the mouse captured). Once the lock is gone the compositor has nothing left to confine the pointer, so the cursor can move onto another monitor.
-
-Add a window rule to force the cursor to stay inside the game window while it is focused:
-
-```ini
-window_rule=confine_pointer:1,app_id:steam_app_526870
-```
-
-Use `app_id:` or `title:` to match your game — see [Window Rules](/wm/window-management/rules) for the available matching options.
-
-`confine_pointer=1` keeps the cursor 5px inside the window's surface whenever that window is the focused, visible window. The confinement is released as soon as the window loses focus, gets hidden, minimized, or moved to a hidden tag. It does not rely on the pointer constraints protocol.
+1. Run **nested** first (`mango --nested -c /path/to/test.conf -- kitty`) inside your existing Wayland or X11 session, using a temporary directory or explicit `-c` config.
+2. When testing **native** DRM/KMS, log in on an unused virtual terminal (`Ctrl+Alt+F<N>`), record your original VT number first (`loginctl show-session "$XDG_SESSION_ID" -p VTNr`), and redirect stderr to a log file.
+3. On NixOS, keep your working compositor and fallback session intact, and run `nixos-rebuild build` and `sudo nixos-rebuild test` before `sudo nixos-rebuild switch`.
+4. Never run `mango-session` ([`nix/login-session.nix`](../nix/login-session.nix)) manually inside an active desktop user bus, and never enable `MANGO_TEST_SESSION_LOCK=1` on a live session.
 
 ---
 
-### A game ignores the mouse or the cursor is not hidden when using a fullscreen window rule
+### How do I recover if a native VT test freezes or fails to start?
 
-Some games (Proton/Wine titles) open a short-lived helper window (a splash/loading window showing the app id) before the real game window. A rule like
-
-```ini
-window_rule=confine_pointer:1,is_fullscreen:1,app_id:steam_app_526870
-```
-
-matches **every** window of that app, including that helper window, so mango forces it to fullscreen as well. The helper window then gets `_NET_WM_STATE_FULLSCREEN` and a resize to the whole monitor, and when the real game window maps mango's "a new tiled window kicks the fullscreen window out of fullscreen" logic un-fullscreens and re-tiles it again. Wine ties its mouse capture and cursor visibility to those window states, so after this churn the game ends up with a broken capture state: the cursor is not hidden, the pointer lock is created and dropped repeatedly, and the game's own cursor and the compositor cursor disagree (e.g. the menu cursor is not where the game thinks it is).
-
-Restrict `is_fullscreen` to the real game window with `title:` (the helper window has no title):
-
-```ini
-window_rule=confine_pointer:1,app_id:steam_app_526870
-window_rule=is_fullscreen:1,app_id:steam_app_526870,title:Satisfactory
-```
-
-Rules match on `app_id` **and** `title` when both are given, so only the main window is made fullscreen.
+Switch back to your primary desktop VT with `Ctrl+Alt+F<N>` (using the VT number recorded before starting), or switch to another text VT to inspect logs and terminate `mango` / `mango-rust` if needed. On NixOS, if you used `sudo nixos-rebuild test`, rebooting returns to your previous default boot generation.
 
 ---
 
-### How do I use pipes `|` in spawn commands?
+### Why do `Alt+Return` or `Alt+Space` do nothing in the default config?
 
-The standard `spawn` command does not support shell pipes directly. You must use `spawn_shell` instead.
+The shipped [`assets/config.conf`](../assets/config.conf) binds `Alt+Return` to `foot` and `Alt+Space` to `rofi -show drun`. If `foot` or `rofi` is not installed, those bindings will fail to spawn. Install those tools or replace them with your preferred terminal and launcher (for example `kitty` and `fuzzel`). Bindings for unimplemented subsystems in the shipped config (such as `Super+Tab` for workspace overview) are also no-ops until those features are ported.
+
+---
+
+### How do I use pipes `|` or shell syntax in `spawn` commands?
+
+`spawn` splits arguments directly without invoking a shell (expanding `~/` and `$VAR`/`${VAR}`), so shell pipes `|`, redirects, and `&&` are not interpreted by `spawn`. Use `spawn_shell` instead:
 
 ```ini
-bind=SUPER,P,spawn_shell,echo "hello" | rofi -dmenu
+bind=SUPER,p,spawn_shell,echo "hello" | rofi -dmenu
 ```
 
 ---
 
-### Certain key combinations do not work on my keyboard layout.
+### Why do certain key combinations fail on my keyboard layout?
 
-`bind` automatically converts keysym to keycode, which is compatible with most layouts but can sometimes be imprecise. If a key combination is not triggering, use the **keycode** directly instead of the key name.
-
-Run `wev` and press the key to find its keycode, then use it in your bind:
+`bind` resolves keysyms against the configured XKB keymap and matches by **keycode** (`bind`) rather than runtime keysym, while `binds` matches by **keysym** (`binds`) and `code:<N>` matches a raw Linux keycode directly. Run `wev` in a Wayland session to inspect the keycode or keysym your layout produces:
 
 ```ini
-# Instead of:
-bind=ALT,q,killclient
-
-# Use the keycode (e.g., code:24 = q on most layouts):
+# Match by raw keycode (e.g., code:24 = q on US QWERTY):
 bind=ALT,code:24,killclient
-```
 
-You can also use `binds` (the `s` flag) to match by keysym instead of keycode:
-
-```ini
+# Or match by keysym:
 binds=ALT,q,killclient
 ```
+
+---
+
+### Why do I get EGL or `GLIBC_*` loader errors on NixOS?
+
+Mixing a standalone flake build of Mango Rust with `/run/opengl-driver` from a different `nixpkgs` revision can fail with missing `GLIBC_*` symbols when loading Mesa. Use `programs.mango.package` or `wayland.windowManager.mango.package` built against your host's `pkgs` (the default in both modules), and set `home-manager.useGlobalPkgs = true` if using Home Manager alongside NixOS.
+
+---
+
+### Can I run DankMaterialShell with Mango Rust?
+
+Partly. Mango Rust provides `zwlr_layer_shell_v1` for panels/launchers and `ext_data_control_manager_v1` / `zwlr_data_control_manager_v1` for same-UID clipboard tools, and you can start `dms` with `exec_once=env -u NIRI_SOCKET dms run` as shown in [DankMaterialShell in a Mango session](installation.md#dankmaterialshell-in-a-mango-session). However, gamma control, output management, screen capture, production session locking, and niri-specific controls are missing or incomplete.
+
+---
+
+### How do I build without XWayland?
+
+XWayland support is controlled by the default `xwayland` Cargo feature (`Cargo.toml`) and the `enableXWayland` argument in `nix/default.nix`. Build without it using:
+
+```bash
+cargo build --locked --no-default-features
+```
+
+## Why did a variable in my include path stay literal?
+
+Define variables before the line that uses them, for example `var=theme,dark` followed by `source=themes/${theme}.conf`. Config expansion uses previously defined Mango variables. Unknown names stay literal, and substituted values are not scanned a second time. Use braces before an underscore or another character that belongs to a variable name. Shell expansion in a spawned command is separate.

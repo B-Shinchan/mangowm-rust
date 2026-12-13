@@ -1,142 +1,32 @@
 ---
 title: Installation
-description: Install mangowm on AerynOS, Arch, Fedora, Gentoo, Guix System, NixOS, PikaOS, or build from source.
+description: Build, test, and install Mango Rust on NixOS or from source with Cargo on Linux.
 ---
 
-For Mango Rust, use the [NixOS guide](#nixos) or the [Cargo instructions in the README](../README.md#build-and-try-it). The other distribution packages and the Meson instructions on this page describe upstream Mango.
+This guide covers building, testing, and installing **Mango Rust** ([`B-Shinchan/mangowm-rust`](https://github.com/B-Shinchan/mangowm-rust)). Distribution packages for upstream C `mangowm` / `mangowc` (Meson + `wlroots` + `scenefx`) do not install Mango Rust.
 
-## Package Installation
-
-mangowm is available as a pre-built package on several distributions. Choose your distribution below.
-
----
-
-### AerynOS
-
-mangowm is available in the **AerynOS package repository**.
-
-You can install it using the `moss` package manager:
-
-```bash
-sudo moss install mangowm
-```
-* The Default config will be located at `/usr/share/defaults/mango`.
+> [!WARNING]
+> **Mango Rust is experimental (`0.1.0-alpha.1`) and not production-ready.**
+> Start with a nested test inside your existing desktop. Screen capture, production session locking, background blur, full geometry animations, overview modes, and full multi-monitor hardware validation are still pending. See the [port inventory](port-inventory.md) and [README](../README.md#what-works-today) for current coverage.
 
 ---
 
-### Arch Linux
+## NixOS
 
-mangowm is available in the **Arch Package repository** and the **Arch User Repository (AUR)**.
+[`flake.nix`](../flake.nix) supports `x86_64-linux` and `aarch64-linux` and provides `packages.default` (`packages.mango`), `packages.hm-options-json`, `packages.nixos-options-json`, `devShells.default`, `overlays.default`, `nixosModules.mango`, and `hmModules.mango`.
 
-You can install it using the `pacman` package manager:
+The Nix package in [`nix/default.nix`](../nix/default.nix) builds four binaries (`mango`, `mango-rust`, `mmsg`, `mangonag`), wraps `mango` and `mango-rust` with default `__EGL_VENDOR_LIBRARY_DIRS` and `xwayland` on `PATH` (when `enableXWayland = true`), and installs session, portal, systemd target, default config, icon, and manpage assets.
 
-```bash
-sudo pacman -S mangowm
-```
+### Build and run a nested test
 
-You can also install it using an AUR helper like `yay` or `paru`:
-
-```bash
-yay -S mangowm-git
-```
-
-> **Tip:** This package pulls the latest git version, ensuring you have the newest features and fixes.
-
----
-
-### Fedora
-
-The package is in the third-party **Terra repository**. First, add the Terra Repository.
-
-> **Warning:** Both commands require root privileges. Use `sudo` if needed.
-
-```bash
-dnf install --nogpgcheck --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' terra-release
-```
-
-Then, install the package:
-
-```bash
-dnf install mangowm
-```
-
----
-
-### Gentoo
-
-The package is hosted in the community-maintained **GURU** repository.
-
-1. **Add the GURU repository**
-
-   ```bash
-   emerge --ask --verbose eselect-repository
-   eselect repository enable guru
-   emerge --sync guru
-   ```
-
-2. **Unmask packages**
-   Add the required packages to your `package.accept_keywords` file:
-   - `gui-libs/scenefx`
-   - `gui-wm/mangowm`
-
-3. **Install mango**
-   ```bash
-   emerge --ask --verbose gui-wm/mangowm
-   ```
-
----
-
-### Guix System
-
-The package definition is described in the source repository.
-
-1. **Add mango channel**
-   Add to `$HOME/.config/guix/channels.scm`:
-
-   ```scheme
-   (cons (channel
-           (name 'mangowm)
-           (url "https://github.com/mangowm/mango.git")
-           (branch "main"))
-         %default-channels)
-   ```
-
-2. **Install**
-   After running `guix pull`, you can install mangowm:
-
-   ```bash
-   guix install mangowm
-   ```
-
-   Or add it to your system configuration using the mangowm module:
-
-   ```scheme
-   (use-modules (mangowm))
-
-   (packages (cons*
-               mangowm-git
-               ... ;; Other packages
-               %base-packages))
-   ```
-
-> **Tip:** For more information, see the [Guix System documentation](https://guix.gnu.org/manual/devel/en/html_node/Channels.html).
-
----
-
-### NixOS
-
-Mango Rust is experimental. Start with a nested window on your existing desktop. Native display, input, and session recovery need a separate hardware test. Secure locking, screenshots, and screencasting from Mango are pending. See the [port inventory](port-inventory.md) for the current status.
-
-#### Build and run a nested test
-
-From a checkout of the revision you want to test, run these commands in a Bash terminal inside your existing graphical session. The flake provides the package and development tools. This test uses an explicit config in a temporary directory.
+From a checkout of the revision you want to test, run these commands in a Bash terminal inside your existing graphical session using an explicit config in a temporary directory:
 
 ```bash
 mango_package=$(nix build --no-link --print-out-paths .#default) &&
   mango_test_dir=$(mktemp -d)
 ```
 
-The example uses Kitty. If you use a different terminal, replace `kitty` in the binding and startup command. Check that the terminal resolves before launching.
+The example below uses `kitty`. Replace `kitty` with your installed terminal emulator if needed:
 
 ```bash
 cat >"${mango_test_dir:?Create the temporary directory first}/config.conf" <<'EOF'
@@ -154,58 +44,63 @@ command -v kitty &&
   "$mango_package/bin/mango" --nested -c "$mango_test_dir/config.conf" -- kitty
 ```
 
-Inside Mango, use **Alt+Enter** to open another terminal and **Alt+Shift+Q** to exit. Check that keyboard and pointer input work, both terminals can open, and the compositor exits cleanly. For development and the packaged smoke test, run:
+Inside Mango, use **Alt+Enter** to open another terminal and **Alt+Shift+Q** to exit. Check that keyboard and pointer input work, both terminals open, and the compositor exits cleanly.
+
+To run the package, login-script, unit, lint, and nested smoke checks (use `nix develop --offline` when inputs are already cached locally):
 
 ```bash
 bash rust/test-package.sh "$mango_package"
 bash rust/test-login-session.sh
+nix flake check --no-build --no-write-lock-file
 nix develop -c cargo test --locked
+nix develop -c cargo test --locked --no-default-features
+nix develop -c cargo clippy --locked --all-targets -- -D warnings
+nix develop -c cargo fmt --all -- --check
 nix develop -c env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 \
   MANGO_EXPECT_XWAYLAND=1 xvfb-run -a bash rust/smoke-test.sh \
   "$mango_package/bin/mango" "$mango_package/bin/mmsg"
 ```
 
-On a Wayland host, you can also exercise the same script with the real host display:
+### Test native hardware from a spare virtual terminal
 
-```bash
-nix develop -c env MANGO_EXPECT_XWAYLAND=1 bash rust/smoke-test.sh \
-  "$mango_package/bin/mango" "$mango_package/bin/mmsg"
-```
+Before adding a login session, test native DRM/KMS scanout on an unused virtual terminal while keeping your current desktop running on its VT:
 
-#### Test native hardware from a spare virtual terminal
+1. Record your active desktop's VT number:
 
-Record the current desktop's virtual terminal with `loginctl show-session "$XDG_SESSION_ID" -p VTNr`. Choose a separate, available virtual terminal and log in as your normal user. Keep the original session available so you can return to it with **Ctrl+Alt+F-number**, using its recorded terminal number.
+   ```bash
+   loginctl show-session "$XDG_SESSION_ID" -p VTNr
+   ```
 
-Use the absolute paths from the nested test. The variables from your graphical terminal will need to be set again in your new login shell.
+2. Switch to a separate, unused text VT (`Ctrl+Alt+F<N>`), log in as your normal user, and set `mango_package` and `mango_test_dir` to the absolute paths from your nested test, then launch Mango Rust.
 
-```bash
-"$mango_package/bin/mango" -d --native -c "$mango_test_dir/config.conf" -- kitty \
-  >"$mango_test_dir/native.log" 2>&1
-```
+   ```bash
+   "$mango_package/bin/mango" -d --native \
+     -c "$mango_test_dir/config.conf" -- kitty \
+     >"$mango_test_dir/native.log" 2>&1
+   ```
 
-Verify scanout, pointer and keyboard input, opening and reopening the terminal, connecting to the network from an app, and the quit shortcut. **Alt+F** floats the terminal and holding **Alt+J** moves it repeatedly. Switch back to the original desktop, release the keys, and return to Mango to check that the move has stopped. Check output reconnection if you have a display you can safely unplug. Keep the log with the revision you tested.
+3. Verify scanout, pointer and keyboard input, opening/closing terminals, floating (**Alt+F**) and moving (**Alt+J**), VT switching back to your primary desktop (`Ctrl+Alt+F<original-vt>`) and returning, and clean quit (**Alt+Shift+Q**). Keep `native.log` alongside the tested commit SHA if diagnosing issues.
 
-#### Add a secondary login session
+### Add a secondary login session
 
-Use a secondary session after the native test passes and you have verified the desktop features you need, including locking and capture if required. Keep the existing compositor installed and the existing default session and autologin settings in place.
+Add a secondary display-manager session only after your native VT test passes and you confirm your workflow does not yet depend on missing features (such as screen capture or production session locking). Keep your working compositor installed and keep your existing default session and autologin intact.
 
-Add the Rust flake to your existing system configuration. Substitute a verified published commit for `<verified-commit>`, and keep the corresponding `flake.lock` with the system configuration. Your host's `nixpkgs` input can stay on its existing pin.
+Add the flake input pinned to a reviewed commit on `main` (and keep `flake.lock` up to date):
 
 ```nix
 inputs.mango-rust.url = "github:B-Shinchan/mangowm-rust/<verified-commit>";
 ```
 
-For a local build-only candidate, use a reviewed commit on main. This input path is specific to the machine. [Nix flake references](https://nix.dev/manual/nix/2.35/command-ref/new-cli/nix3-flake.html)
+For a local build-only candidate pinned to an exact revision, see [Nix flake references](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-flake.html):
 
 ```nix
 inputs.mango-rust.url = "git+file:///absolute/path/to/mangowm-rust?ref=main&rev=<verified-commit>";
 ```
 
-Both modules build Mango with the package set supplied by their host. Use Home Manager's `useGlobalPkgs` when sharing the NixOS package set. Overriding the package with a standalone flake output can mix an older glibc with newer Mesa drivers in `/run/opengl-driver`. Check EGL loader errors before assuming the GPU is missing. For build-only staging set `addLoginEntry = false;` and keep the current default session.
-
-Add `inputs.mango-rust.nixosModules.mango` to your host's module list and enable its session entry:
+In a host module that receives `inputs` through `specialArgs`, import and enable Mango.
 
 ```nix
+imports = [ inputs.mango-rust.nixosModules.mango ];
 programs.mango = {
   enable = true;
   addLoginEntry = true;
@@ -213,26 +108,26 @@ programs.mango = {
 };
 ```
 
-With `manageSession = true`, the login wrapper exports the Mango socket and desktop variables to D-Bus and the user service manager, starts `mango-session.target` and stops it on exit. Attach desktop services with both `wantedBy` and `partOf` set to `[ "mango-session.target" ]`. Avoid ordering a wanted service after that same target. When using this wrapper, set Home Manager’s `wayland.windowManager.mango.systemd.enable = false` to give the wrapper sole responsibility for session activation.
+Important module behavior ([`nix/nixos-modules.nix`](../nix/nixos-modules.nix), [`nix/hm-modules.nix`](../nix/hm-modules.nix), [`nix/login-session.nix`](../nix/login-session.nix)):
 
-The module supplies a fallback `/etc/mango/config.conf`. Install `foot` and `rofi` for its terminal and launcher bindings or configure the corresponding shortcuts for your own programs. The login wrapper alone does not install a shell. Verify your panel and terminal commands before selecting this session.
+- **Host `pkgs` compatibility:** Both modules default `package` to `pkgs.callPackage ./. { }`, building Mango Rust with your host's `pkgs`. Overriding `package` with a standalone flake output can mix an older `glibc` with newer Mesa drivers in `/run/opengl-driver` and fail EGL loading. When pairing Home Manager with NixOS, set `home-manager.useGlobalPkgs = true`.
+- **Build-only staging:** Set `addLoginEntry = false;` to build and inspect the package without adding a greeter entry.
+- **Managed session wrapper (`manageSession = true`):** Imports `WAYLAND_DISPLAY`, `DISPLAY`, `MANGO_INSTANCE_SIGNATURE`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, and `XDG_SESSION_TYPE` into D-Bus and `systemd --user`, starts `mango-session.target`, and stops it on exit (guarding against interfering with an active or replacement `niri.service` / `graphical-session.target`). Attach user services with both `wantedBy` and `partOf` set to `[ "mango-session.target" ]`, and set Home Manager's `wayland.windowManager.mango.systemd.enable = false;` so only the wrapper manages session activation.
+- **Fallback config:** The NixOS module installs `/etc/mango/config.conf` from `cfg.package` by default (`lib.mkDefault`). That default config binds `Alt+Return` to `foot` and `Alt+Space` to `rofi` — install those tools or provide your own `~/.config/mango/config.conf` (or `config.toml`) before logging in.
+- **Portals & capture:** `nix/nixos-modules.nix` and [`assets/mango-portals.conf`](../assets/mango-portals.conf) configure `xdg-desktop-portal-wlr` and `xdg-desktop-portal-gtk`, but `ScreenCast` and `Screenshot` portals do **not** work yet because capture protocols are unimplemented.
 
-Keep one provider of the `mango.desktop` session entry. With Dux Greeter, the existing compositor can continue hosting the greeter. Select **Mango Rust** after logging out and returning to the login screen. The lock screen resumes your existing session. [Dux Greeter on NixOS](https://duxlabs.dev/docs/dms-greeter/nixos)
-
-For Dux Shell startup and shortcut mappings, see [Dux Shell in a Mango session](#dux-shell-in-a-mango-session).
-
-Build first, then test the generation from a terminal you can still reach if the greeter restarts. Replace `<host>` with your NixOS configuration name.
+Build first, then test activation before making it your boot default:
 
 ```bash
 nixos-rebuild build --flake '/etc/nixos#<host>'
 sudo nixos-rebuild test --flake '/etc/nixos#<host>'
 ```
 
-The `test` activation leaves the previous boot default available. After logging in, unlocking, and logging out successfully, use `sudo nixos-rebuild switch --flake '/etc/nixos#<host>'` to make the tested configuration persistent. If a subsequent switch causes trouble, select the previous generation from the boot menu. [NixOS manual on changing the configuration](https://nixos.org/manual/nixos/stable/#sec-changing-config)
+With `nixos-rebuild test`, rebooting restores the previous default generation if anything goes wrong. Only run `sudo nixos-rebuild switch --flake '/etc/nixos#<host>'` after verifying login, runtime behavior, and logout. See the [NixOS manual on changing the configuration](https://nixos.org/manual/nixos/stable/#sec-changing-config).
 
-#### Dux Shell in a Mango session
+#### DankMaterialShell in a Mango session
 
-Reuse the installed `dms` package and your Dux Shell preferences. Use Mango's `config.conf` or `config.toml` for compositor settings and bindings. A niri-specific `dms.service` starts Dux only in niri. To start Dux when Mango runs as a standalone session, add this to that session's Mango config after the native preflight passes. Use one startup method for each session. [Dux process management](https://duxlabs.dev/docs/dms/cli-process-management)
+You can reuse an existing `dms` (DankMaterialShell) installation and preferences alongside Mango Rust. Note that a niri-specific `dms.service` starts only in niri. To launch DankMaterialShell in a standalone Mango session, configure Mango's environment and startup in your Mango config (use one startup method per session; see [DMS process management](https://duxlabs.dev/docs/dms/cli-process-management)):
 
 ```ini
 env=XDG_CURRENT_DESKTOP,mango
@@ -244,83 +139,71 @@ bindn=SUPER,space,spawn,dms ipc call spotlight toggle
 bindn=SUPER+SHIFT,e,quit
 ```
 
-Validate the config with `mango -p -c /path/to/config.conf`. Use the base nested test while niri is running. For the Dux Shell test, log out of niri, then check the panel, launcher, clipboard history, and media keys in the standalone Mango session. The niri workspace editor and overview, Mango session locking, screen capture, and live Dux output profile switching require separate compatibility checks. [Dux compositor setup](https://duxlabs.dev/docs/dms/compositors)
+Validate with `mango -p -c /path/to/config.conf`, verify `dms` and `qs` are on the session `PATH`, and test nested first. Missing gamma control (`wlr-gamma-control`), output management, screen capture, production session locking, and niri-specific workspace/overview controls are expected limitations right now ([DMS compositor setup](https://duxlabs.dev/docs/dms/compositors)).
 
 ---
 
-### PikaOS
+## Building from Source with Cargo
 
-mangowm is available in the **PikaOS package repository**.
+Non-NixOS Linux distributions are supported via Cargo source builds (no distribution-specific binary packages exist for Mango Rust).
 
-You can install it using the `pikman` package manager:
+### Prerequisites
+
+From [`Cargo.toml`](../Cargo.toml) and [`nix/default.nix`](../nix/default.nix):
+
+- **Rust toolchain:** Rust `1.90` or newer (Edition `2024`, locked dependencies via `Cargo.lock`)
+- **Build tools:** a C linker (`cc`) and `pkg-config`
+- **System development libraries:** `wayland`, `wayland-protocols`, `libdrm`, `libgbm`, `libglvnd` / `mesa` (EGL and GLES), `libinput`, `seatd` (`libseat`), `udev`, `libxkbcommon`, `cairo`, `pango`, `glib`, `pixman`, `dbus`
+- **Optional XWayland support (`xwayland` default feature):** `xwayland` binary plus X11/XCB headers (`libx11`, `libxcb`, `libxcursor`, `libxi`, `libxrandr`, `libxkbcommon-x11`)
+
+### Ubuntu 24.04 build dependencies
+
+[`.github/workflows/rust.yml`](../.github/workflows/rust.yml) builds and tests Mango Rust on Ubuntu 24.04 with these packages:
 
 ```bash
-pikman install mangowm
+sudo apt-get update
+sudo apt-get install -y \
+  libcairo2-dev libdrm-dev libegl-dev libgbm-dev libgl1-mesa-dri \
+  libglib2.0-dev libinput-dev libpango1.0-dev libpixman-1-dev \
+  libseat-dev libudev-dev libwayland-dev libx11-xcb-dev \
+  libxcb-composite0-dev libxcb-res0-dev libxkbcommon-dev \
+  libxkbcommon-x11-0 pkg-config xwayland
 ```
 
----
+To also run the nested Xvfb smoke suite (`rust/smoke-test.sh`), install `wayland-utils weston xauth xterm xclip wl-clipboard xvfb`.
 
-### Void Linux
+### Compile and run
 
-MangoWM is available as `mangowc` in the standard **Void Repository**.
-
-You can install it using the `xbps` package manager:
+Clone the repository and build with `--locked`:
 
 ```bash
-xbps-install mangowc
+git clone https://github.com/B-Shinchan/mangowm-rust.git
+cd mangowm-rust
+cargo build --locked
 ```
 
----
+This builds `target/debug/mango`, `target/debug/mango-rust`, `target/debug/mmsg`, and `target/debug/mangonag`. Pass `--release` for optimized binaries in `target/release/`, or `--no-default-features` to build without XWayland:
 
-## Building from Source
+```bash
+cargo build --release --locked
+# Without XWayland:
+cargo build --release --locked --no-default-features
+```
 
-If your distribution isn't listed above, or you want the latest unreleased changes, you can build mangowm from source.
+Run tests and nested checks before installing or running natively:
 
-> **Info:** Ensure the following dependencies are installed before proceeding:
->
-> - `wayland`
-> - `wayland-protocols`
-> - `libinput`
-> - `libdrm`
-> - `libxkbcommon`
-> - `pixman`
-> - `libdisplay-info`
-> - `libliftoff`
-> - `hwdata`
-> - `seatd`
-> - `pcre2`
-> - `pango`
-> - `cjson`
-> - `xorg-xwayland`
-> - `libxcb`
+```bash
+cargo test --locked
+cargo test --locked --no-default-features
+./target/debug/mango -p -c assets/config.conf
+./target/debug/mango --nested -c assets/config.conf -- kitty
+```
 
-You will need to build `wlroots` and `scenefx` manually as well.
+If you install manually outside Nix, [`nix/default.nix`](../nix/default.nix) expects the following assets if you want display-manager/systemd/portal integration:
 
-1. **Build wlroots**
-   Clone and install the specific version required (check README for latest version).
-
-   ```bash
-   git clone -b 0.20.2 https://gitlab.freedesktop.org/wlroots/wlroots.git
-   cd wlroots
-   meson setup build -Dprefix=/usr
-   sudo ninja -C build install
-   ```
-
-2. **Build scenefx**
-   This library handles the visual effects.
-
-   ```bash
-   git clone -b 0.5 https://github.com/wlrfx/scenefx.git
-   cd scenefx
-   meson setup build -Dprefix=/usr
-   sudo ninja -C build install
-   ```
-
-3. **Build mangowm**
-   Finally, compile the compositor itself.
-   ```bash
-   git clone https://github.com/mangowm/mango.git
-   cd mango
-   meson setup build -Dprefix=/usr
-   sudo ninja -C build install
-   ```
+- [`assets/mango.desktop`](../assets/mango.desktop) -> `/usr/local/share/wayland-sessions/mango.desktop` (or `/usr/share/wayland-sessions/`)
+- [`assets/mango-portals.conf`](../assets/mango-portals.conf) -> `/usr/local/share/xdg-desktop-portal/mango-portals.conf`
+- [`assets/mango-session.target`](../assets/mango-session.target) -> systemd user unit directory
+- [`assets/config.conf`](../assets/config.conf) / [`assets/config.toml`](../assets/config.toml) -> `/etc/mango/` (or `~/.config/mango/`)
+- [`assets/mango.svg`](../assets/mango.svg) -> icon theme `hicolor/scalable/apps/`
+- [`mmsg/mmsg.1.in`](../mmsg/mmsg.1.in) and [`mangonag/mangonag.1.in`](../mangonag/mangonag.1.in) -> `man1/` (substituting `@VERSION@`)

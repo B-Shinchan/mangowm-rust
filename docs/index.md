@@ -1,42 +1,36 @@
 ---
 title: Introduction
-description: A lightweight and feature-rich Wayland compositor based on dwl.
+description: Documentation hub for Mango Rust, a safe-Rust port of the Mango Wayland compositor.
 ---
 
+**Mango Rust** ([`B-Shinchan/mangowm-rust`](https://github.com/B-Shinchan/mangowm-rust)) is an experimental, safe-Rust (`#![forbid(unsafe_code)]`) port of the [Mango Wayland compositor](https://github.com/mangowm/mango) built on [Smithay](https://github.com/Smithay/smithay). It targets upstream Mango `0.19.13` semantics (`da23e6ce9eb0a3f13ceb0c609824fe19c815d638` plus follow-ups [`b9406ce`](https://github.com/mangowm/mango/commit/b9406ce4e5d32e4adad23188b1ac53ce6a4a6379) and [`24fbf2e`](https://github.com/mangowm/mango/commit/24fbf2e47652b088f2ea106b9a0cc8648352938b)).
 
-**mango** is a Wayland compositor based on [dwl](https://codeberg.org/dwl/dwl/). It aims to be as lightweight as `dwl` and can be built completely within a few seconds, without compromising on functionality.
+> [!WARNING]
+> **Pre-release alpha (`0.1.0-alpha.1`) — not production-ready.**
+> Mango Rust is not yet at feature parity with upstream C Mango `0.19.13`. Screen capture, production session locking, background blur, full animations, overview modes, and full multi-monitor hardware validation are still incomplete or unimplemented. Start with a nested test before trying a native session.
 
-> **Philosophy:** **Lightweight & Fast**: mango is designed to be minimal yet functional.
+## Public Guides
 
-## Feature Highlights
+- **[Project README](../README.md)** — Purpose, architecture with module links, feature status, dependencies, safety, and contribution guide.
+- **[Installation Guide](installation.md)** — NixOS flake and modules (`programs.mango`, `wayland.windowManager.mango`), DankMaterialShell notes, and Cargo source builds.
+- **[Quick Start](quick-start.md)** — Config file lookup, validation (`mango -p`), first nested run, keybindings, `mmsg`, and `mangonag`.
+- **[FAQ & Troubleshooting](faq.md)** — Answers on current limitations, strict config checks, NixOS Mesa/EGL matching, and VT recovery.
 
-Beyond basic window management, mangowm provides a rich set of features designed for a modern Wayland experience.
+## Current Scope at a Glance
 
-- **[Animations](/wm/visuals/animations)** — Smooth, customizable animations for opening, moving, closing windows and tag switching.
-- **[Layouts](/wm/window-management/layouts)** — Supports Scroller, Master-Stack, Monocle, Grid, Deck, and more, with per-tag layouts.
-- **[Visual Effects](/wm/visuals/effects)** — Built-in blur, shadows, corner radius, and opacity effects powered by scenefx.
-- **[IPC & Scripting](/wm/ipc)** — Control the compositor externally with robust IPC support for custom scripts and widgets.
+- **Working in unit and nested tests:** All 14 layouts (`tile`, `scroller`, `grid`, `monocle`, `deck`, `center_tile`, `right_tile`, `vertical_scroller`, `vertical_tile`, `vertical_grid`, `vertical_deck`, `dwindle`, `fair`, `vertical_fair`), up to 31 per-output isolated tags, `.conf`/`.toml` configs with `-p` validation, key/mouse/axis/gesture/switch bindings, `wlr-layer-shell` panels, rounded corners, borders, dimming, opening fades and focus transitions, `mmsg` IPC, `mangonag`, and optional XWayland.
+- **Partial / under verification:** Native DRM/KMS/GBM/EGL/`libseat`/`libinput` hardware scanout, VT resume, hotplug, multi-output scaling, XWayland clipboard bridging, and `window_rule` coverage.
+- **Missing / pending:** Screen capture/screenshots (`ext-image-copy-capture-v1`, `zwlr-screencopy-manager-v1`), production session locking (`ext-session-lock-v1` is gated behind `MANGO_TEST_SESSION_LOCK=1` for disposable tests only), background blur, open/move/close/tag geometry animations, overview/workspace overview/switcher, window tabs/swallowing, named scratchpads, `inotify` config auto-reload, and DPMS/gamma/HDR protocols.
 
-## Additional Features
+## Engineering & Status Records
 
-- **XWayland Support** — Excellent compatibility for legacy X11 applications.
-- **Tag System** — Uses tags instead of workspaces, allowing separate window layouts for each tag.
-- **Input Methods** — Great support for text input v2/v3 (Fcitx5, IBus).
-- **Window States** — Rich states including swallow, minimize, maximize, fullscreen, and overlay.
-- **Hot-Reload Config** — Simple external configuration that supports hot-reloading without restarting.
-- **Scratchpads** — Support for both Sway-like and named scratchpads.
+- **[Port Inventory](port-inventory.md)** — Subsystem-by-subsystem mapping against Mango `0.19.13`
+- **[Project State](PROJECT-STATE.md)** — Latest host and CI checkpoints
+- **[Engineering Log](ENGINEERING-LOG.md)** — Detailed chronological build and test logs
+- **[Handoff](HANDOFF.md)** & **[Host Verification](host-verification.md)** — Verification procedures and open hardware items
 
-## Community
+## Acknowledgements & License
 
-- **[Join the mangowm Discord](https://discord.gg/CPjbDxesh5)** — Chat with the community, get support, share your setup, and stay updated with the latest mangowm news.
-- **[Join the GitHub Discussions](https://github.com/mangowm/mango/discussions)** — Ask questions, request features, report issues, or share ideas directly with contributors and other users.
-
-## Acknowledgements
-
-This project is built upon the hard work of several open-source projects:
-
-- **[wlroots](https://gitlab.freedesktop.org/wlroots/wlroots)** — Implementation of the Wayland protocol.
-- **[mwc](https://github.com/nikoloc/mwc)** — Basal window animation reference.
-- **[dwl](https://codeberg.org/dwl/dwl)** — Basal dwl features.
-- **[sway](https://github.com/swaywm/sway)** — Sample implementation of the Wayland protocol.
-- **[scenefx](https://github.com/wlrfx/scenefx)** — Library to simplify adding window effects.
+- **License:** [GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](../LICENSE).
+- **Upstream Mango:** Ported from [mangowm/mango](https://github.com/mangowm/mango) (Copyright © 2025 DreamMaoMao), which built upon `wlroots`, `dwl`, `sway`, `scenefx`, `mwc`, `dwm`, and `tinywl`.
+- **Smithay & Smallvil:** Built on [Smithay](https://github.com/Smithay/smithay), with the nested Winit backend derived from Smallvil ([MIT notice](../rust/LICENSE-SMALLVIL), Copyright (c) 2017 Victor Berger and Victoria Brekenfeld).

@@ -1908,3 +1908,32 @@ fn synchronized_tag_dispatch_uses_the_active_output_target_once() {
         assert!(DispatchAction::parse_ipc_dispatch(invalid).is_err());
     }
 }
+
+#[test]
+fn switch_keyboard_layout_selects_one_based_groups_and_cycles_invalid_indices() {
+    use crate::dispatch::DispatchAction;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("groups.conf");
+    fs::write(&path, "xkb_rules_layout=us,de,fr\n").unwrap();
+    let cfg = MangoConfig::load_for_check(Some(&path)).unwrap();
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new_with_config(display.handle(), cfg).unwrap();
+    let verb = "switch_keyboard_layout";
+    let bind = DispatchAction::parse_bind_parts(verb, Some("3")).unwrap();
+    desktop.execute_dispatch(bind, None).unwrap();
+    assert_eq!(desktop.keyboard_layout_abbr(), "fr");
+    for (suffix, expected) in [
+        (",3", "fr"),
+        (",1", "us"),
+        (",99", "de"),
+        ("", "fr"),
+        (",0", "us"),
+        (",-1", "de"),
+    ] {
+        let (action, target) =
+            DispatchAction::parse_ipc_dispatch(&format!("{verb}{suffix}")).unwrap();
+        desktop.execute_dispatch(action, target).unwrap();
+        assert_eq!(desktop.keyboard_layout_abbr(), expected, "suffix {suffix}");
+    }
+    assert!(DispatchAction::parse_bind_parts(verb, Some("oops")).is_err());
+}

@@ -1186,10 +1186,19 @@ impl Desktop {
         state.render_borders[idx] = !state.render_borders[idx];
     }
 
-    pub(crate) fn switch_keyboard_layout(&mut self) {
+    pub(crate) fn switch_keyboard_layout(&mut self, index: u32) {
         if let Some(keyboard) = self.seat.get_keyboard() {
             keyboard.with_xkb_state(self, |mut xkb| {
-                xkb.cycle_next_layout();
+                // Mango uses one-based groups. Zero and unavailable groups cycle.
+                // Release the keymap lock before Smithay updates the modifier mask.
+                let target = index
+                    .checked_sub(1)
+                    .and_then(|group| xkb.xkb().lock().unwrap().layouts().nth(group as usize));
+                if let Some(layout) = target {
+                    xkb.set_layout(layout);
+                } else {
+                    xkb.cycle_next_layout();
+                }
             });
         }
     }

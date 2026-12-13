@@ -14,8 +14,8 @@ export XDG_CACHE_HOME=$sandbox/cache XDG_STATE_HOME=$sandbox/state XDG_DATA_HOME
 export LIBGL_ALWAYS_SOFTWARE=1
 xvfb-run -a dbus-run-session -- bash -seu -o pipefail -- "$compositor" "$mmsg" <<'TEST'
 cd "$XDG_RUNTIME_DIR"
-printf 'border_radius=6\n' > test.conf
-printf '[global]\nborder_radius=6\n' > test.toml
+printf 'border_radius=6\nxkb_rules_layout=us,de,fr\n' > test.conf
+printf '[global]\nborder_radius=6\nxkb_rules_layout="us,de,fr"\n' > test.toml
 for format in conf toml; do
     timeout -k 2 20 "$1" --nested -c "$PWD/test.$format" -r 3 3>ready >session.log 2>&1 &
     pid=$!
@@ -36,6 +36,12 @@ for format in conf toml; do
     cmp ready <(printf '\n')
     export MANGO_INSTANCE_SIGNATURE="$ipc"
     timeout 3 "$2" get all-clients | python3 -c 'import json,sys; assert json.load(sys.stdin)["clients"]==[]'
+    for step in 3:fr 3:fr 1:us 99:de 0:fr; do
+        timeout 3 "$2" dispatch "switch_keyboard_layout,${step%:*}" |
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
+        timeout 3 "$2" get keyboardlayout |
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["layout"] == sys.argv[1]' "${step#*:}"
+    done
     timeout 3 "$2" dispatch quit | python3 -c 'import json,sys; assert json.load(sys.stdin)["success"]'
     wait "$pid"
     trap - EXIT

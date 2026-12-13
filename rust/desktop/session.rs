@@ -143,7 +143,7 @@ impl Desktop {
             DispatchAction::ResizeWin(width, height) => self.resize_focused(width, height),
             DispatchAction::MoveWin(x, y) => self.move_focused(x, y),
             DispatchAction::ToggleRenderBorder => self.toggle_render_border(),
-            DispatchAction::SwitchKeyboardLayout => self.switch_keyboard_layout(),
+            DispatchAction::SwitchKeyboardLayout(index) => self.switch_keyboard_layout(index),
             DispatchAction::ToggleFloating => self.toggle_floating(),
             DispatchAction::ToggleAllFloating => self.toggle_all_floating(),
             DispatchAction::Minimize => self.minimize_focused(),

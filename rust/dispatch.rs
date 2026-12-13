@@ -50,7 +50,7 @@ pub(crate) enum DispatchAction {
     ResizeWin(AxisChange, AxisChange),
     MoveWin(AxisChange, AxisChange),
     ToggleRenderBorder,
-    SwitchKeyboardLayout,
+    SwitchKeyboardLayout(u32),
     ToggleFloating,
     ToggleAllFloating,
     Minimize,
@@ -399,11 +399,16 @@ impl DispatchAction {
                 check_optional_int(Some(flag))?;
                 Self::ToggleRenderBorder
             }
-            ["switch_keyboard_layout"] => Self::SwitchKeyboardLayout,
-            ["switch_keyboard_layout", flag] => {
-                check_optional_int(Some(flag))?;
-                Self::SwitchKeyboardLayout
+            ["switch_keyboard_layout"] | ["switch_keyboard_layout", ""] => {
+                Self::SwitchKeyboardLayout(0)
             }
+            ["switch_keyboard_layout", index] => Self::SwitchKeyboardLayout(
+                index
+                    .trim()
+                    .parse::<i32>()
+                    .map_err(|_| "invalid keyboard layout index")?
+                    .clamp(0, 100) as u32,
+            ),
             ["togglefloating"] => Self::ToggleFloating,
             ["togglefloating", flag] => {
                 check_optional_int(Some(flag))?;

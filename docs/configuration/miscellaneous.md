@@ -21,13 +21,23 @@ description: Advanced settings for XWayland, focus behavior, and system integrat
 | `focus_on_activate` | `1` | Allow authorized XDG activation requests to focus windows unless a tag-silent rule applies. Disabled requests can mark a window urgent. |
 | `sloppy_focus` | `1` | Focus follows the mouse cursor. |
 | `warp_cursor` | `1` | Warp the cursor to the center of the window when focus changes via keyboard. |
+| `cursor_size` | `24` | Nominal Xcursor size in logical pixels, from 4 to 512. The renderer chooses an image for the output scale. |
+| `cursor_theme` | system default | Name of an installed Xcursor theme. Explicit `env` entries for `XCURSOR_THEME` and `XCURSOR_SIZE` take precedence for newly launched programs. |
 | `cursor_hide_timeout` | `0` | Hide the cursor after `N` seconds of inactivity (`0` to disable). |
 | `cursor_hide_on_keypress` | `0` | Hide the cursor on keypress. |
-| `drag_tile_to_tile` | `0` | Allow dragging a tiled window onto another to swap their positions. |
-| `drag_corner` | `3` | Corner for drag-to-tile detection (0: none, 1–3: corners, 4: auto-detect). |
-| `drag_warp_cursor` | `1` | Warp cursor when dragging windows to tile. |
+| `drag_tile_to_tile` | `1` | Drop a tiled window next to a target. With this disabled, moving a tile leaves it floating. |
+| `drop_color` | `0x8fba7c55` | Color and alpha of the target area while moving a tile. |
+| `drag_corner` | `3` | Floating resize starts at the top left (0), top right (1), bottom left (2), bottom right (3) or nearest corner (4). |
+| `drag_warp_cursor` | `1` | Move the compositor pointer to the selected corner when a mouse binding starts a floating resize. |
 | `axis_bind_apply_timeout` | `100` | Timeout in milliseconds for repeated `axisbind` actions. Range: 0–1000. |
 | `disable_middle_paste` | `0` | Disable middle-click paste by turning off the whole primary selection. Only affects Wayland apps; X11 apps are unaffected. Restart apps after re-enabling. |
+
+With the shipped mouse bindings, hold Super and drag with the left button to move or the right button to resize. To resize from the nearest corner without warping, use the following CONF settings.
+
+```ini
+drag_corner=4
+drag_warp_cursor=0
+```
 
 ## Multi-Monitor & Tags
 
@@ -48,7 +58,7 @@ description: Advanced settings for XWayland, focus behavior, and system integrat
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | `enable_floating_snap` | `0` | Snap floating windows to edges or other windows. |
-| `snap_distance` | `30` | Max distance (pixels) to trigger floating snap. |
+| `snap_distance` | `30` | Snap on release when a gap is smaller than this distance in logical pixels. Zero disables snapping. |
 | `float_full_to_top` | `0` | Let fullscreen, floating and layer-shell `top` windows share one layer so they can cover each other; which one ends up on top depends on which was opened or raised last. When `0`, they are split into separate layers instead: floating windows below, fullscreen windows above layer-shell `top` windows. |
 | `no_border_when_single` | `0` | Remove window borders when only one window is visible on the tag. |
 | `smart_gaps` | `0` | Disable gaps when only one window is present. |

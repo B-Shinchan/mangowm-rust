@@ -175,3 +175,11 @@ Initial Weston client lacked its data directory. Set WESTON_DATA_DIR to the extr
 Compared upstream a91b7667 with development code ef1bcd26. Verified remote trees for 746495a5, 1d3e64b1 and ef1bcd26. The file inventory covered 204 upstream and 160 Rust repository paths, with 69 shared paths and 45 identical blobs. This comparison does not establish semantic equivalence.
 
 Both locked feature suites passed 203 tests each. Formatting, strict all-target Clippy, actionlint on rust.yml, Nix login helper and x86_64 flake evaluation passed. Xvfb software rendering passed at 1280x800 and 954x1038 with XWayland, xprop, xterm, clipboard tools and weston-resizor. The cursor theme still lacks dnd-copy and dnd-none. No physical tests, hosted CI run, full Nix package build or independent agent review. The new X11 drag path compiled without an interactive grab test.
+
+## 14 December 2026 · Window state, drag placement and cursors
+
+Compared C 0.19.15 at `ab8446d9` with C main `a91b7667`. Only installation documentation changed. On the Rust development branch, `6ef6c886` covers global and overlay state, `941e3562` implements tile drops and snapping, `18bf4302` adds shared cursor rendering and `7e7eaef3` honors floating resize corners and warps. The nested backend keeps absolute motion relative to the logical grab without warping the host mouse.
+
+On x86_64 Linux, the final locked default and no-default-feature suites each passed 210 tests. Formatting, strict all-target Clippy, the locked build, login wrapper, actionlint and x86_64 flake evaluation passed. The private pointer fixture sampled actual framebuffer pixels and checked IPC geometry. Both 1280×800 and 954×1038 Xvfb smoke runs passed with software rendering, Wayland clients and XWayland. An earlier smoke run timed out during compilation. Final runs were sequential with the original timeouts. Weston reported missing drag-and-drop cursor aliases.
+
+Hosted CI was not run. The Nix dry run listed 3737 MiB of store downloads after unpacking, more than the available space before building. No physical GPU, VT, live login, touchpad, hardware hotplug or desktop-shell acceptance was performed. No external test assignment was delivered.

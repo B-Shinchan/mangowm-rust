@@ -1,4 +1,6 @@
-# Project state · 13 December 2026
+# Project state · 14 December 2026
+
+14 December 2026. Development revision `7e7eaef3` adds global and overlay windows, tiled dragging, floating snap and resize, Xcursor themes and cursor visibility settings. Both 210-test suites passed. The private Xvfb pointer test and landscape and portrait software-rendered runs with XWayland passed. See the [engineering log](ENGINEERING-LOG.md) for limits. The schema still defers 112 global keys and the dispatcher lists 26 pending names including the mouse-specific moveresize path. The shipped CONF and TOML each report 45 unapplied entries. These counts overlap.
 
 14 December 2026. Rust development code ef1bcd26 implements automatic reload, named scratchpads, XDG activation policy, X11 drag requests and two additional client IPC fields. Both 203-test suites and two nested runs passed. 124 global options remain deferred, 28 general dispatcher names remain pending and each example reports 54 unapplied entries. These counts overlap.
 

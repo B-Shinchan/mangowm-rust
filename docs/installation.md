@@ -61,6 +61,17 @@ nix develop -c env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 \
   "$mango_package/bin/mango" "$mango_package/bin/mmsg"
 ```
 
+### Verify mouse and cursor behavior in isolation
+
+The pointer regression test starts a private Xvfb display and a fresh D-Bus session. It requires Xvfb, xdotool, Weston’s `weston-resizor`, ImageMagick’s `import`, Python 3, `dbus-run-session` and Mesa software rendering. Run it from the repository root.
+
+```sh
+cargo build --locked
+bash rust/test-pointer-drag.sh target/debug/mango-rust target/debug/mmsg
+```
+
+It samples a generated cursor theme and the destination highlight from the virtual framebuffer. It also checks the window order, floating geometry and pointer position through IPC. It does not exercise physical input devices or DRM cursor planes.
+
 ### Test native hardware from a spare virtual terminal
 
 Before adding a login session, test native DRM/KMS scanout on an unused virtual terminal while keeping your current desktop running on its VT:

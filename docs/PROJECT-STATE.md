@@ -1,5 +1,7 @@
 # Project state · 13 December 2026
 
+14 December 2026. Rust development code ef1bcd26 implements automatic reload, named scratchpads, XDG activation policy, X11 drag requests and two additional client IPC fields. Both 203-test suites and two nested runs passed. 124 global options remain deferred, 28 general dispatcher names remain pending and each example reports 54 unapplied entries. These counts overlap.
+
 14 December 2026. The development branch `parity/native-runtime` at cadfd9b2 adds trackpad toggling, fake fullscreen, scratchpad ratios and slot-preserving exchanges. Both locked suites and two nested runs passed. The shipped CONF still reports 55 unapplied option keys. Keep the existing fallback session. Native GPU, VT, physical input, locking and portal workflows remain unverified or incomplete.
 
 14 December 2026. Generation 226 runs b739780. Keep generation 226 and Niri available. The next build applies startup Num Lock, synchronizes native keyboard LEDs and fixes Grid and Fair sizing across drags and client changes. Check physical keypad output and indicator after login, keyboard hotplug and VT resume. Compare the affected layout with at least three tiled clients. Master swaps, full tag ratio lifecycle, close animations and hardware pacing still need verification.

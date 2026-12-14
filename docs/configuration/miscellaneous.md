@@ -12,13 +12,13 @@ description: Advanced settings for XWayland, focus behavior, and system integrat
 | `sync_obj_enable` | `1` | Enable `drm_syncobj` timeline support (helps with gaming stutter/lag). **Requires restart.** |
 | `allow_lock_transparent` | `0` | Allow the lock screen to be transparent. |
 | `allow_shortcuts_inhibit` | `1` | Allow shortcuts to be inhibited by clients. |
-| `auto_reload_config` | `1` | Watch the main config file and every `source`/`source_optional` file, then reload immediately after any of them changes. |
+| `auto_reload_config` | `1` | Watch the main file and includes. After 150 ms without another matching event, reload changed files. Invalid edits keep the previous configuration. A successful reload runs `exec` commands again. Set this option to 0 for manual reload. |
 
 ## Focus & Input
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `focus_on_activate` | `1` | Automatically focus windows when they request activation. |
+| `focus_on_activate` | `1` | Allow authorized XDG activation requests to focus windows unless a tag-silent rule applies. Disabled requests can mark a window urgent. |
 | `sloppy_focus` | `1` | Focus follows the mouse cursor. |
 | `warp_cursor` | `1` | Warp the cursor to the center of the window when focus changes via keyboard. |
 | `cursor_hide_timeout` | `0` | Hide the cursor after `N` seconds of inactivity (`0` to disable). |

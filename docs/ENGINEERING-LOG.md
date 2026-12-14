@@ -169,3 +169,9 @@ Branch parity/native-runtime starts at 58bf413a. Upstream ab8446d9 through a91b7
 Rust 1.100.1 on Debian 13. Locked build, formatting, strict all-target Clippy, 201 tests each with and without default features, Nix login wrapper, x86_64 flake check --no-build and actionlint 1.7.7 on rust.yml passed. The full Nix dependency closure required 3737 MiB unpacked before compilation. No package build, hosted Actions run or physical seat test.
 
 Initial Weston client lacked its data directory. Set WESTON_DATA_DIR to the extracted Weston data and used a disposable HOME and private D-Bus. Initial software-rendered runs timed out in the 22-second IPC section. After compilation finished, unmodified deadlines passed at both 1280x800 and 954x1038 with LP_NUM_THREADS=2, LIBGL_ALWAYS_SOFTWARE=1, Xvfb and MANGO_EXPECT_XWAYLAND=1. Included xterm, xprop, wl-clipboard, xclip and weston-resizor. Missing dnd-copy and dnd-none cursor warnings remain. These checks do not establish frame pacing under load.
+
+### 14 December 2026 · Config reload, scratchpads and client integration
+
+Compared upstream a91b7667 with development code ef1bcd26. Verified remote trees for 746495a5, 1d3e64b1 and ef1bcd26. The file inventory covered 204 upstream and 160 Rust repository paths, with 69 shared paths and 45 identical blobs. This comparison does not establish semantic equivalence.
+
+Both locked feature suites passed 203 tests each. Formatting, strict all-target Clippy, actionlint on rust.yml, Nix login helper and x86_64 flake evaluation passed. Xvfb software rendering passed at 1280x800 and 954x1038 with XWayland, xprop, xterm, clipboard tools and weston-resizor. The cursor theme still lacks dnd-copy and dnd-none. No physical tests, hosted CI run, full Nix package build or independent agent review. The new X11 drag path compiled without an interactive grab test.

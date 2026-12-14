@@ -1,5 +1,7 @@
 # Continuation
 
+14 December 2026. Resume from ef1bcd26 or its documentation successor on parity/native-runtime. Keep the working fallback session. Exercise physical multi-output scratchpad transfers and X11 client title-bar grabs. Compare the remaining seven client IPC fields with src/ipc/ipc.c. They depend on groups, swallowing, global and overlay window behavior. Screen capture, overview, monitor controls and lock validation remain open.
+
 14 December 2026. Resume on `parity/native-runtime` at cadfd9b2 or its documentation successor. Compare against upstream ab8446d9. Reproduce the deferred settings with `target/debug/mango-rust -c assets/config.conf -p`. Check cross-monitor exchange focus and sizing, fullscreen requests from applications, scratchpad custom window rules and physical touchpad toggles. Test the Nix package on a larger store. Preserve the current fallback and do not enable experimental locking on a live session.
 
 14 December 2026. Generation 226 runs b739780. Keep generation 226 and Niri available. The next build applies startup Num Lock, synchronizes native keyboard LEDs and fixes Grid and Fair sizing across drags and client changes. Check physical keypad output and indicator after login, keyboard hotplug and VT resume. Compare the affected layout with at least three tiled clients. Master swaps, full tag ratio lifecycle, close animations and hardware pacing still need verification.

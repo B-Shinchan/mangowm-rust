@@ -54,6 +54,7 @@ pub(crate) enum DispatchAction {
     ToggleRenderBorder,
     SwitchKeyboardLayout(u32),
     ToggleFloating,
+    ToggleTrackpad,
     ToggleAllFloating,
     Minimize,
     RestoreMinimized,
@@ -102,7 +103,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "leaveworkspaceoverview",
     "togglejump",
     "switcher",
-    "toggle_trackpad_enable",
     "togglefakefullscreen",
     "toggleoverlay",
     "togglegroupbar",
@@ -415,6 +415,7 @@ impl DispatchAction {
                     .map_err(|_| "invalid keyboard layout index")?
                     .clamp(0, 100) as u32,
             ),
+            ["toggle_trackpad_enable"] => Self::ToggleTrackpad,
             ["togglefloating"] => Self::ToggleFloating,
             ["togglefloating", flag] => {
                 check_optional_int(Some(flag))?;

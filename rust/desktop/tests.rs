@@ -1980,3 +1980,21 @@ fn numlock_initial_state_and_led_changes_follow_the_seat() {
         }
     }
 }
+
+#[test]
+fn trackpad_toggle_round_trips_through_binding_and_ipc_without_resetting_policy() {
+    use crate::dispatch::DispatchAction;
+    let display = smithay::reexports::wayland_server::Display::<Desktop>::new().unwrap();
+    let mut desktop = Desktop::new(display.handle()).unwrap();
+    desktop
+        .set_option("trackpad_send_events_mode", "2")
+        .unwrap();
+    let original = desktop.config.pointer;
+    let binding = DispatchAction::parse_bind_parts("toggle_trackpad_enable", None).unwrap();
+    desktop.execute_dispatch(binding, None).unwrap();
+    assert!(desktop.config.pointer.disable_trackpad);
+    assert_eq!(desktop.config.pointer.trackpad.send_events, 2);
+    let (action, target) = DispatchAction::parse_ipc_dispatch("toggle_trackpad_enable").unwrap();
+    desktop.execute_dispatch(action, target).unwrap();
+    assert_eq!(desktop.config.pointer, original);
+}

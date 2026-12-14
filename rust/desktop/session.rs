@@ -147,6 +147,9 @@ impl Desktop {
             DispatchAction::ToggleRenderBorder => self.toggle_render_border(),
             DispatchAction::SwitchKeyboardLayout(index) => self.switch_keyboard_layout(index),
             DispatchAction::ToggleFloating => self.toggle_floating(),
+            DispatchAction::ToggleTrackpad => {
+                self.config.pointer.disable_trackpad = !self.config.pointer.disable_trackpad;
+            }
             DispatchAction::ToggleAllFloating => self.toggle_all_floating(),
             DispatchAction::Minimize => self.minimize_focused(),
             DispatchAction::RestoreMinimized => self.restore_minimized(),

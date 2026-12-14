@@ -427,8 +427,8 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         GlobalValueKind::BoolInt
     ),
     opt!("deck_tab_mode", DEFER_WM, GlobalValueKind::BoolInt),
-    opt!("scratchpad_width_ratio", DEFER_WM),
-    opt!("scratchpad_height_ratio", DEFER_WM),
+    opt!("scratchpad_width_ratio", OptionHandling::Applied),
+    opt!("scratchpad_height_ratio", OptionHandling::Applied),
     opt!("special_dim", DEFER_RENDER),
     opt!(
         "special_gap_inner_horizontal",
@@ -1491,6 +1491,18 @@ fn apply_layout_option(
         "monocle_no_gap" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.monocle_no_gap = v;
+            }
+        }
+        "scratchpad_width_ratio" => {
+            if let Some(v) = parse_ranged_f32(key, trimmed, 0.0, 1.0, file, line, raw_line, errors)
+            {
+                layout.scratchpad_width_ratio = v;
+            }
+        }
+        "scratchpad_height_ratio" => {
+            if let Some(v) = parse_ranged_f32(key, trimmed, 0.0, 1.0, file, line, raw_line, errors)
+            {
+                layout.scratchpad_height_ratio = v;
             }
         }
         "default_master_factor" => {

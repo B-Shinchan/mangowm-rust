@@ -36,7 +36,10 @@ impl Desktop {
         let was_floating = entry
             .scratchpad
             .map_or(entry.floating, Scratchpad::was_floating);
-        entry.scratchpad = Some(Scratchpad::Hidden { was_floating });
+        entry.scratchpad = Some(Scratchpad::Hidden {
+            was_floating,
+            previously_shown: entry.scratchpad.is_some(),
+        });
         self.output_states.forget_focus(&entry.window);
         self.output_states
             .remove_client_layout_states(entry.id, &self.config.layout);
@@ -52,7 +55,7 @@ impl Desktop {
 
     pub(super) fn unminimize(&mut self, index: usize) {
         let entry = &mut self.windows[index];
-        if let Some(Scratchpad::Hidden { was_floating }) = entry.scratchpad {
+        if let Some(Scratchpad::Hidden { was_floating, .. }) = entry.scratchpad {
             entry.scratchpad = None;
             entry.floating = was_floating;
             entry.set_suspended(false);
@@ -119,13 +122,33 @@ impl Desktop {
                 .and_then(|output| {
                     let bounds = self.space.output_geometry(&output)?;
                     let work = self.layers.arrange(&output, bounds);
-                    let size = (
-                        work.size.w.saturating_mul(8) / 10,
-                        work.size.h.saturating_mul(9) / 10,
-                    );
+                    let entry = &self.windows[index];
+                    if matches!(
+                        entry.scratchpad,
+                        Some(Scratchpad::Hidden {
+                            previously_shown: true,
+                            ..
+                        })
+                    ) && entry.output_name.as_deref() == Some(name)
+                    {
+                        return entry.float_geometry;
+                    }
+                    let layout = &self.config.layout;
+                    let mut size = entry.geometry.size;
+                    if layout.scratchpad_width_ratio > 0. {
+                        size.w =
+                            ((work.size.w as f32 * layout.scratchpad_width_ratio) as i32).max(1);
+                    }
+                    if layout.scratchpad_height_ratio > 0. {
+                        size.h =
+                            ((work.size.h as f32 * layout.scratchpad_height_ratio) as i32).max(1);
+                    }
+                    if let Some(toplevel) = entry.window.toplevel() {
+                        size = requested_size(toplevel, size);
+                    }
                     let location = work.loc
-                        + Point::from(((work.size.w - size.0) / 2, (work.size.h - size.1) / 2));
-                    Some(Rectangle::new(location, size.into()))
+                        + Point::from(((work.size.w - size.w) / 2, (work.size.h - size.h) / 2));
+                    Some(Rectangle::new(location, size))
                 })
         } else {
             None
@@ -142,10 +165,7 @@ impl Desktop {
         if show {
             entry.scratchpad = Some(Scratchpad::Shown { was_floating });
         }
-        if let Some(mut geometry) = geometry {
-            if let Some(toplevel) = entry.window.toplevel() {
-                geometry.size = requested_size(toplevel, geometry.size);
-            }
+        if let Some(geometry) = geometry {
             entry.float_geometry = Some(geometry);
         }
         entry.set_suspended(false);

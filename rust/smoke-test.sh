@@ -47,6 +47,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+: >"$runtime_dir/compositor.log"
 printf '%s\n' 'window_rule=title:^Mango X11 smoke test$,is_floating:1' >"$runtime_dir/smoke.conf"
 "$compositor_bin" -c "$runtime_dir/smoke.conf" >"$runtime_dir/compositor.log" 2>&1 &
 compositor_pid=$!
@@ -314,10 +315,19 @@ assert call("dispatch", "view,2") == {"success": True}
 assert call("dispatch", "viewtoleft_have_client") == {"success": True}
 assert active_tags() == [2], ("minimized client must not occupy tag 1", active_tags())
 assert call("dispatch", "view,1") == {"success": True}
+assert call("dispatch", "setoption,scratchpad_width_ratio,0.5") == {"success": True}
+assert call("dispatch", "setoption,scratchpad_height_ratio,0.5") == {"success": True}
 assert call("dispatch", "toggle_scratchpad") == {"success": True}
 shown = call("get", "focusing-client")
 assert shown["id"] == client["id"] and shown["is_floating"] and shown["is_visible"]
+assert (shown["width"], shown["height"]) == (width // 2, height // 2), shown
 assert shown["is_scratchpad"] and not shown["is_minimized"]
+assert call("dispatch", "resizewin,330,260") == {"success": True}
+custom = geometry(call("get", "focusing-client"))
+assert custom[2:] == (330, 260)
+assert call("dispatch", "toggle_scratchpad") == {"success": True}
+assert call("dispatch", "toggle_scratchpad") == {"success": True}
+assert geometry(call("get", "focusing-client")) == custom
 assert call("dispatch", "toggle_scratchpad") == {"success": True}
 assert call("get", "client", str(client["id"]))["is_minimized"]
 assert call("dispatch", "restore_minimized") == {"success": True}
@@ -591,6 +601,7 @@ verify_configured_geometry() {
     cfg_dir="$(mktemp -d)"
     cfg_runtime_dirs+=("$cfg_dir")
     local comp_log="$cfg_dir/compositor.log"
+    : >"$comp_log"
     local cfg_rt="$cfg_dir/rt"
     mkdir -p "$cfg_rt" "$cfg_dir/xdg/mango"
     local cfg_file="$cfg_dir/custom.conf"
@@ -749,6 +760,7 @@ verify_dwindle_transitions() {
     cfg_dir="$(mktemp -d)"
     cfg_runtime_dirs+=("$cfg_dir")
     local comp_log="$cfg_dir/compositor.log"
+    : >"$comp_log"
     local cfg_rt="$cfg_dir/rt"
     mkdir -p "$cfg_rt"
     local cfg_file="$cfg_dir/dwindle.toml"
@@ -900,6 +912,7 @@ verify_scroller_transitions() {
     cfg_dir="$(mktemp -d)"
     cfg_runtime_dirs+=("$cfg_dir")
     local comp_log="$cfg_dir/compositor.log"
+    : >"$comp_log"
     local cfg_rt="$cfg_dir/rt"
     mkdir -p "$cfg_rt"
     local cfg_file="$cfg_dir/scroller.toml"

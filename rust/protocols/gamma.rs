@@ -29,8 +29,11 @@ fn read_table(file: File, size: usize) -> io::Result<Ramps> {
     let mut bytes = vec![0; size * 6];
     file.read_exact_at(&mut bytes, 0)?;
     let mut samples = bytes
-        .chunks_exact(2)
-        .map(|v| u16::from_ne_bytes([v[0], v[1]]));
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_ne_bytes);
     Ok(std::array::from_fn(|_| {
         samples.by_ref().take(size).collect()
     }))

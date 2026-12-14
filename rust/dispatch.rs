@@ -55,6 +55,7 @@ pub(crate) enum DispatchAction {
     SwitchKeyboardLayout(u32),
     ToggleFloating,
     ToggleTrackpad,
+    ToggleFakeFullscreen,
     ToggleAllFloating,
     Minimize,
     RestoreMinimized,
@@ -103,7 +104,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "leaveworkspaceoverview",
     "togglejump",
     "switcher",
-    "togglefakefullscreen",
     "toggleoverlay",
     "togglegroupbar",
     "create_virtual_output",
@@ -492,6 +492,7 @@ impl DispatchAction {
                 Self::Close
             }
             ["smartkillclient"] => Self::SmartClose,
+            ["togglefakefullscreen"] => Self::ToggleFakeFullscreen,
             ["togglefullscreen"] => Self::TogglePresentation(Presentation::Fullscreen),
             ["togglefullscreen", flag] => {
                 check_optional_int(Some(flag))?;

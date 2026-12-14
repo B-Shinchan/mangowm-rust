@@ -171,6 +171,7 @@ impl Desktop {
             DispatchAction::DwindleToggleCurrentSplit => self.dwindle_toggle_current_split(),
             DispatchAction::Close => self.close_focused(),
             DispatchAction::SmartClose => self.smart_close_focused(),
+            DispatchAction::ToggleFakeFullscreen => self.toggle_fake_fullscreen(),
             DispatchAction::TogglePresentation(mode) => self.toggle_presentation(mode),
             DispatchAction::AdjustGaps(oh, ov, ih, iv) => self.adjust_gaps(oh, ov, ih, iv),
             DispatchAction::ToggleGaps => self.toggle_gaps(),

@@ -61,7 +61,7 @@ impl Presentation {
         }
     }
 
-    pub(crate) fn apply(self, pending: &mut ToplevelState, floating: bool) {
+    pub(crate) fn apply(self, pending: &mut ToplevelState, floating: bool, fake_fullscreen: bool) {
         for (required, state) in [
             (Self::Tiled, State::TiledLeft),
             (Self::Tiled, State::TiledRight),
@@ -75,6 +75,9 @@ impl Presentation {
             } else {
                 pending.states.unset(state);
             }
+        }
+        if fake_fullscreen {
+            pending.states.set(State::Fullscreen);
         }
         if self != Self::Fullscreen {
             pending.fullscreen_output = None;
@@ -259,6 +262,23 @@ impl WindowDrag {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fake_fullscreen_preserves_slot_and_clears_on_exit() {
+        for floating in [false, true] {
+            let mut pending = ToplevelState {
+                size: Some((640, 480).into()),
+                ..Default::default()
+            };
+            for fake in [true, false] {
+                Presentation::Tiled.apply(&mut pending, floating, fake);
+                assert_eq!(pending.states.contains(State::Fullscreen), fake);
+                assert_eq!(pending.states.contains(State::TiledLeft), !floating);
+                assert_eq!(pending.size, Some((640, 480).into()));
+                assert!(pending.fullscreen_output.is_none());
+            }
+        }
+    }
+
     #[test]
     fn mouse_resize_anchors_opposite_edges_on_offset_output() {
         let geometry = Rectangle::new((-200, 40).into(), (100, 80).into());

@@ -64,6 +64,7 @@ impl Desktop {
             output_name: self.active_output_name(),
             geometry,
             presentation,
+            fake_fullscreen: false,
             floating,
             scratchpad: None,
             urgent: false,
@@ -218,6 +219,9 @@ impl Desktop {
     ) {
         if let Some(index) = self.x11_window_index(surface) {
             let entry = &mut self.windows[index];
+            if requested == Presentation::Fullscreen {
+                entry.fake_fullscreen = false;
+            }
             if enabled {
                 entry.presentation = requested;
                 entry.scratchpad = None;

@@ -94,6 +94,24 @@ fn cell(layout: Layout, n: usize, index: usize) -> (usize, usize) {
 }
 
 impl Ratios {
+    // Explicit exchanges keep divider positions fixed. Ordinary reorders
+    // (including zoom) still let the proportions follow client identities.
+    pub(crate) fn exchange_slots(&mut self, a: u64, b: u64) {
+        fn exchange<K: Copy + Eq + std::hash::Hash, V>(map: &mut HashMap<K, V>, a: K, b: K) {
+            let left = map.remove(&a);
+            if let Some(right) = map.remove(&b) {
+                map.insert(a, right);
+            }
+            if let Some(left) = left {
+                map.insert(b, left);
+            }
+        }
+        exchange(&mut self.cells, a, b);
+        for master in [true, false] {
+            exchange(&mut self.weights, (a, master), (b, master));
+        }
+    }
+
     pub(crate) fn forget(&mut self, id: u64) {
         self.cells.remove(&id);
         self.weights.remove(&(id, true));
@@ -324,6 +342,35 @@ impl Ratios {
 mod tests {
     use super::*;
     use crate::config::LayoutConfig;
+
+    #[test]
+    fn exchange_preserves_grid_dividers_and_sparse_master_and_stack_weights() {
+        let mut ratios = Ratios::default();
+        let mut clients: Vec<_> = (0..4)
+            .map(|id| (id, Rect::from_size((400, 300).into())))
+            .collect();
+        ratios.resize(
+            Resize {
+                layout: Layout::Grid,
+                masters: 1,
+                clients: &clients,
+                index: 0,
+                delta: (100, 0).into(),
+                grab: None,
+            },
+            &mut 0.5,
+        );
+        ratios.weights.insert((0, true), 1.25);
+        ratios.weights.insert((1, false), 0.75);
+        clients.swap(0, 1);
+        ratios.exchange_slots(0, 1);
+        ratios.sync_grid(Layout::Grid, &clients);
+        assert_eq!(ratios.columns, [1.25, 0.75]);
+        assert_eq!(
+            ratios.weights,
+            HashMap::from([((1, true), 1.25), ((0, false), 0.75)])
+        );
+    }
 
     #[test]
     fn grid_uses_the_new_head_client_after_closing_or_reordering() {

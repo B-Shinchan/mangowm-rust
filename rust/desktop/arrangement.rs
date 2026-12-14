@@ -331,14 +331,17 @@ impl Desktop {
                 if let Some(toplevel) = entry.window.toplevel() {
                     toplevel.with_pending_state(|pending| {
                         pending.size = Some(entry.content_geometry.size);
-                        entry.presentation.apply(pending, entry.floating);
+                        entry
+                            .presentation
+                            .apply(pending, entry.floating, entry.fake_fullscreen);
                     });
                 }
                 #[cfg(feature = "xwayland")]
                 if let Some(surface) = entry.window.x11_surface() {
-                    if surface.is_fullscreen() != (entry.presentation == Presentation::Fullscreen) {
-                        let _ =
-                            surface.set_fullscreen(entry.presentation == Presentation::Fullscreen);
+                    let fullscreen =
+                        entry.fake_fullscreen || entry.presentation == Presentation::Fullscreen;
+                    if surface.is_fullscreen() != fullscreen {
+                        let _ = surface.set_fullscreen(fullscreen);
                     }
                     if surface.is_maximized() != (entry.presentation == Presentation::Maximized) {
                         let _ =

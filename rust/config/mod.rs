@@ -283,6 +283,7 @@ pub struct WindowRuleConfig {
     pub app_id: Option<String>,
     pub title: Option<String>,
     pub is_floating: Option<bool>,
+    pub is_fake_fullscreen: Option<bool>,
     pub is_fullscreen: Option<bool>,
     pub is_maximized: Option<bool>,
     pub is_open_silent: Option<bool>,
@@ -315,6 +316,7 @@ impl PartialEq for WindowRuleConfig {
             && self.app_id == other.app_id
             && self.title == other.title
             && self.is_floating == other.is_floating
+            && self.is_fake_fullscreen == other.is_fake_fullscreen
             && self.is_fullscreen == other.is_fullscreen
             && self.is_maximized == other.is_maximized
             && self.is_open_silent == other.is_open_silent

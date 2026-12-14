@@ -92,6 +92,8 @@ pub(crate) struct ClientWindow {
     pub(crate) output_name: Option<String>,
     pub(crate) geometry: Rectangle<i32, Logical>,
     pub(crate) presentation: Presentation,
+    // Advertise fullscreen to the client independently of output ownership.
+    pub(crate) fake_fullscreen: bool,
     pub(crate) floating: bool,
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
@@ -409,6 +411,7 @@ impl Desktop {
             geometry: Rectangle::default(),
             tiled_geometry: Rectangle::default(),
             presentation: Presentation::Tiled,
+            fake_fullscreen: false,
             floating: false,
             scratchpad: None,
             urgent: false,
@@ -488,13 +491,14 @@ impl Desktop {
         };
         if entry.mapped && !buffered {
             entry.mapped = false;
+            entry.fake_fullscreen = false;
             entry.presentation = Presentation::Tiled;
             entry.tiled_geometry = Rectangle::default();
             entry.floating = false;
             entry.scratchpad = None;
             entry.float_geometry = None;
             toplevel.with_pending_state(|pending| {
-                Presentation::Tiled.apply(pending, false);
+                Presentation::Tiled.apply(pending, false, false);
                 pending.states.unset(xdg_toplevel::State::Resizing);
                 pending.states.unset(xdg_toplevel::State::Suspended);
                 pending.size = None;
@@ -589,6 +593,9 @@ impl Desktop {
             if let Some(floating) = rule.is_floating {
                 rule_floating = Some(floating);
             }
+            if let Some(fake) = rule.is_fake_fullscreen {
+                entry.fake_fullscreen = fake;
+            }
             if let Some(fs) = rule.is_fullscreen {
                 rule_fullscreen = Some(fs);
             }
@@ -663,7 +670,10 @@ impl Desktop {
             entry.floating = false;
             entry.float_geometry = None;
         }
-        if rule_fullscreen == Some(true) {
+        if entry.fake_fullscreen && entry.presentation == Presentation::Fullscreen {
+            entry.presentation = Presentation::Tiled;
+        }
+        if rule_fullscreen == Some(true) && !entry.fake_fullscreen {
             entry.presentation = Presentation::Fullscreen;
         } else if rule_maximized == Some(true) {
             entry.presentation = Presentation::Maximized;
@@ -822,6 +832,9 @@ impl Desktop {
                 entry.tiled_geometry = Rectangle::default();
             }
         }
+        if requested == Presentation::Fullscreen {
+            self.windows[index].fake_fullscreen = false;
+        }
         self.windows[index].presentation = presentation;
         if enabled {
             self.windows[index].scratchpad = None;
@@ -837,7 +850,11 @@ impl Desktop {
             }
         }
         surface.with_pending_state(|pending| {
-            presentation.apply(pending, self.windows[index].floating);
+            presentation.apply(
+                pending,
+                self.windows[index].floating,
+                self.windows[index].fake_fullscreen,
+            );
             if presentation == Presentation::Fullscreen {
                 pending.fullscreen_output = output
                     .as_ref()
@@ -860,6 +877,18 @@ impl Desktop {
         if already_configured && (!pending_changed || surface.has_pending_changes()) {
             surface.send_configure();
         }
+    }
+
+    fn toggle_fake_fullscreen(&mut self) {
+        let Some(index) = self.focused_window_index() else {
+            return;
+        };
+        let entry = &mut self.windows[index];
+        if entry.presentation == Presentation::Fullscreen {
+            entry.presentation = Presentation::Tiled;
+        }
+        entry.fake_fullscreen = !entry.fake_fullscreen;
+        self.relayout();
     }
 
     pub(crate) fn toggle_presentation(&mut self, requested: Presentation) {

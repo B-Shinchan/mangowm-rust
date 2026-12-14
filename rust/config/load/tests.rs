@@ -885,7 +885,7 @@ fn window_rules_and_once_parse_identically_and_record_unsupported_fields() {
             &conf_path,
             "\
 var=APP_RE,^org\\.example\\.(Player|Dialog)$
-window_rule=app_id:$APP_RE,is_floating:1,width:800,height:600,monitor:DP-1
+window_rule=app_id:$APP_RE,is_floating:1,is_fake_fullscreen:1,width:800,height:600,monitor:DP-1
 window_rule=app_id:^foot$,title:scratch,tags:2|4,no_border:1,no_radius:1,no_blur:1,no_animation:0,no_fade_in:1,scroller_proportion:0.75
 window_rule_once=title:Welcome,is_floating:0,tags:3,is_named_scratchpad:1,animation_type_open:zoom,global_key_binding:SUPER-w
 window_rule=app_id:sp,tags:0,offset_x:20
@@ -902,6 +902,7 @@ APP_RE = \"^org\\\\.example\\\\.(Player|Dialog)$\"
 [[rule.window_rule]]
 app_id = \"$APP_RE\"
 is_floating = 1
+is_fake_fullscreen = 1
 width = 800
 height = 600
 monitor = \"DP-1\"
@@ -949,6 +950,7 @@ offset_x = 20
     assert_eq!(conf.window_rules.len(), 4);
 
     let r0 = &conf.window_rules[0];
+    assert_eq!(r0.is_fake_fullscreen, Some(true));
     assert!(!r0.once);
     assert!(r0.matches(Some("org.example.Player"), None));
     assert!(!r0.matches(Some("other"), Some("org.example.Player")));

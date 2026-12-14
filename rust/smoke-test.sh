@@ -119,6 +119,21 @@ assert any(client["is_xwayland"] and client["is_floating"]
            and client["foreign_toplevel_id"]
            and client["title"] == "Mango X11 smoke test" for client in clients), clients
 '
+        if command -v xprop >/dev/null; then
+            # Verify the X client property independently of compositor IPC.
+            for expected in yes no; do
+                "$mmsg_bin" dispatch togglefakefullscreen >/dev/null
+                matched=no
+                for _ in {1..40}; do
+                    props="$(DISPLAY="$x11_display" xprop -name 'Mango X11 smoke test' _NET_WM_STATE)"
+                    actual=no
+                    if [[ "$props" == *"_NET_WM_STATE_FULLSCREEN"* ]]; then actual=yes; fi
+                    if [[ "$actual" == "$expected" ]]; then matched=yes; break; fi
+                    sleep 0.05
+                done
+                [ "$matched" = yes ]
+            done
+        fi
         # Keep xterm focused. Use only the nested sockets, never a host clipboard.
         if command -v wl-copy >/dev/null && command -v wl-paste >/dev/null && command -v xclip >/dev/null; then
             (
@@ -256,6 +271,12 @@ assert call("dispatch", "togglefullscreen") == {"success": True}
 full = call("get", "focusing-client")
 assert full["id"] == client["id"] and full["is_fullscreen"]
 assert not full["is_maximized"] and geometry(full) == output_rect
+assert call("dispatch", "togglefakefullscreen") == {"success": True}
+fake = call("get", "focusing-client")
+assert fake["is_fakefullscreen"] and not fake["is_fullscreen"]
+assert geometry(fake) == original
+assert call("dispatch", "togglefullscreen") == {"success": True}
+assert not call("get", "focusing-client")["is_fakefullscreen"]
 assert call("dispatch", "togglemaximizescreen") == {"success": True}
 maximized = call("get", "focusing-client")
 assert maximized["is_maximized"] and not maximized["is_fullscreen"]
@@ -421,6 +442,19 @@ try:
         for axis, size in (("x", "width"), ("y", "height")):
             assert pointer[axis] == moved[axis] + moved[size] / 2, (pointer, moved)
     assert [c["id"] for c in call("get", "all-clients")["clients"]] == initial_order
+
+    # Resize the stack, then exchange its head with the master and back.
+    assert call("dispatch", "focusstack,next") == {"success": True}
+    assert call("dispatch", "resizewin,+0,+40") == {"success": True}
+    slots = [geometry(c) for c in call("get", "all-clients")["clients"]]
+    assert slots[1][3] > slots[2][3]
+    for direction, order in [("prev", [1, 0, 2]), ("next", [0, 1, 2])]:
+        assert call("dispatch", f"exchange_stack_client,{direction}") == {"success": True}
+        swapped = call("get", "all-clients")["clients"]
+        assert [c["id"] for c in swapped] == [initial_order[i] for i in order]
+        assert [geometry(c) for c in swapped] == slots
+    assert call("dispatch", "resizewin,+0,-40") == {"success": True}
+    assert call("dispatch", "focusstack,prev") == {"success": True}
 
     names = "tile scroller grid monocle deck center_tile right_tile vertical_scroller vertical_tile vertical_grid vertical_deck dwindle fair vertical_fair".split()
     symbols = "T S G M K CT RT VS VT VG VK DW F VF".split()

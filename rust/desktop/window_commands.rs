@@ -232,8 +232,16 @@ impl Desktop {
                 && let Some(tree) = &mut state.dwindle_trees[tag_idx]
             {
                 tree.swap_clients(id1, id2);
+            } else if let Some(ratios) = &mut state.ratios[tag_idx] {
+                ratios.exchange_slots(id1, id2);
             }
         } else if self.config.layout.exchange_cross_monitor {
+            for output in [out1.as_deref(), out2.as_deref()].into_iter().flatten() {
+                let state = self.output_states.state_for_mut(Some(output));
+                if let Some(ratios) = &mut state.ratios[state.view.first()] {
+                    ratios.exchange_slots(id1, id2);
+                }
+            }
             let tags1 = self.windows[idx1].tags;
             let tags2 = self.windows[idx2].tags;
             self.windows[idx1].output_name = out2;

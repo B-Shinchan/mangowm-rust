@@ -1548,6 +1548,7 @@ pub(crate) fn run_with_readiness(
 
     state.render_all(&handle);
 
+    let mut watcher = crate::config_watch::Watcher::default();
     while state.running && !state.desktop.should_quit() {
         let now = Instant::now();
         let idle_timeout = state.desktop.poll_idle(now);
@@ -1562,6 +1563,7 @@ pub(crate) fn run_with_readiness(
             idle_timeout,
             state.retry_timeout(now),
             ipc.timeout(now),
+            watcher.timeout(&state.desktop, &handle, now),
         ]
         .into_iter()
         .flatten()
@@ -1635,6 +1637,10 @@ pub(crate) fn run_with_readiness(
             }
         }
 
+        if watcher.apply(&mut state.desktop, Instant::now()) {
+            cursor_only = false;
+            redraw_all = true;
+        }
         let dispatched = ipc.process(&mut state.ipc_events, &mut state.desktop, &handle);
         if dispatched {
             cursor_only = false;

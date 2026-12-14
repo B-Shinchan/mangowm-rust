@@ -6,6 +6,7 @@ pub mod backend;
 pub mod cli;
 pub mod common;
 pub mod config;
+mod config_watch;
 pub mod desktop;
 pub(crate) mod dispatch;
 pub mod input;

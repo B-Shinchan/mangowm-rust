@@ -65,8 +65,6 @@ const DEFER_OUTPUT: OptionHandling =
     OptionHandling::Deferred("HDR/VRR/tearing/DPMS output options are pending");
 const DEFER_OVERVIEW: OptionHandling =
     OptionHandling::Deferred("overview and workspace overview UI are not implemented yet");
-const DEFER_EXEC: OptionHandling =
-    OptionHandling::Deferred("auto_reload_config file watcher is pending");
 
 macro_rules! opt {
     ($name:expr, $handling:expr) => {
@@ -371,7 +369,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!("disable_middle_paste", DEFER_WM, GlobalValueKind::BoolInt),
     opt!("allow_lock_transparent", DEFER_WM, GlobalValueKind::BoolInt),
-    opt!("auto_reload_config", DEFER_EXEC, GlobalValueKind::BoolInt),
+    opt!(
+        "auto_reload_config",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!(
         "no_border_when_single",
         OptionHandling::Applied,
@@ -1648,6 +1650,11 @@ fn apply_layout_option(
         "center_when_single_stack" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.center_when_single_stack = v;
+            }
+        }
+        "auto_reload_config" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.auto_reload_config = v;
             }
         }
         "focus_cross_monitor" => {

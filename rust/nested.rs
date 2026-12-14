@@ -152,6 +152,7 @@ pub(crate) fn run_with_readiness(
     );
     let mut clock = FrameClock(Some(start));
     let mut redraw_pending = true;
+    let mut watcher = crate::config_watch::Watcher::default();
     loop {
         // X11 hosts can acknowledge swaps without providing a frame clock.
         // Coalesce client commits into at most one presentation per refresh.
@@ -165,6 +166,7 @@ pub(crate) fn run_with_readiness(
             repeat_timeout,
             idle_timeout,
             ipc.timeout(now),
+            watcher.timeout(&desktop, &handle, now),
         ]
         .into_iter()
         .flatten()
@@ -205,6 +207,7 @@ pub(crate) fn run_with_readiness(
             }
         }
         redraw_pending |= desktop.process_shortcut_repeats(Instant::now());
+        redraw_pending |= watcher.apply(&mut desktop, Instant::now());
         redraw_pending |= ipc.process(&mut ready.ipc, &mut desktop, &handle);
         ipc.publish(&desktop, &handle);
         if desktop.should_quit() {

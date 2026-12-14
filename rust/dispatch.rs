@@ -60,6 +60,7 @@ pub(crate) enum DispatchAction {
     Minimize,
     RestoreMinimized,
     ToggleScratchpad,
+    NamedScratchpad(String, String, String),
     FocusDirection(Direction),
     FocusWindowOrWorkspace(Direction),
     FocusMonitor(MonitorTarget),
@@ -109,7 +110,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "create_virtual_output",
     "destroy_all_virtual_output",
     "moveresize",
-    "toggle_named_scratchpad",
     "toggle_special_tag",
     "tag_special_tag",
     "tag_special_silent",
@@ -189,6 +189,22 @@ impl DispatchAction {
         }
 
         match func {
+            "toggle_named_scratchpad" => {
+                let mut args = raw_args.unwrap_or_default().splitn(3, ',').map(str::trim);
+                let app = args.next().unwrap_or_default();
+                let title = args.next().ok_or("missing scratchpad title selector")?;
+                if (app == "none" || app.is_empty()) && (title == "none" || title.is_empty()) {
+                    return Err("missing scratchpad selector");
+                }
+                for pattern in [app, title] {
+                    fancy_regex::Regex::new(pattern).map_err(|_| "invalid scratchpad pattern")?;
+                }
+                Ok(Self::NamedScratchpad(
+                    app.into(),
+                    title.into(),
+                    args.next().unwrap_or_default().into(),
+                ))
+            }
             "spawn" | "spawn_shell" => {
                 let cmd = raw_args.unwrap_or("").trim();
                 if cmd.is_empty() {
@@ -254,7 +270,12 @@ impl DispatchAction {
         if let Some((verb, arguments)) = body.split_once(',') {
             let verb = verb.trim();
             match verb {
-                "spawn" | "spawn_shell" | "spawn_on_empty" | "setoption" | "load_config_file"
+                "toggle_named_scratchpad"
+                | "spawn"
+                | "spawn_shell"
+                | "spawn_on_empty"
+                | "setoption"
+                | "load_config_file"
                 | "setkeymode" => {
                     let action = Self::parse_bind_parts(verb, Some(arguments))?;
                     return if matches!(action, Self::Unimplemented(_)) {
@@ -842,6 +863,25 @@ mod tests {
         let env = [("EMPTY".to_owned(), String::new())];
         assert!(split_spawn_words("$EMPTY", &env).is_err());
         assert_eq!(split_spawn_words("app ''", &[]).unwrap(), ["app", ""]);
+    }
+
+    #[test]
+    fn named_scratchpad_validates_selectors_and_retains_shell_commas() {
+        let args = "^term$,none,printf a,b";
+        let bind = DispatchAction::parse_bind_parts("toggle_named_scratchpad", Some(args)).unwrap();
+        assert_eq!(
+            bind,
+            DispatchAction::NamedScratchpad("^term$".into(), "none".into(), "printf a,b".into())
+        );
+        assert_eq!(
+            DispatchAction::parse_ipc_dispatch(&format!("toggle_named_scratchpad,{args}")).unwrap(),
+            (bind, None)
+        );
+        for bad in ["none,none,cmd", "[,none,cmd", "onlyone"] {
+            assert!(
+                DispatchAction::parse_bind_parts("toggle_named_scratchpad", Some(bad)).is_err()
+            );
+        }
     }
 
     #[test]

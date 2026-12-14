@@ -333,7 +333,7 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     ),
     opt!(
         "scratchpad_cross_monitor",
-        DEFER_WM,
+        OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
     opt!(
@@ -351,7 +351,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("single_scratchpad", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!(
+        "single_scratchpad",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("xwayland_persistence", DEFER_WM, GlobalValueKind::BoolInt),
     opt!("xwayland_ignore_scale", DEFER_WM, GlobalValueKind::BoolInt),
     opt!("sync_obj_enable", DEFER_OUTPUT, GlobalValueKind::BoolInt),
@@ -1659,6 +1663,16 @@ fn apply_layout_option(
         "focus_on_activate" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.focus_on_activate = v;
+            }
+        }
+        "single_scratchpad" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.single_scratchpad = v;
+            }
+        }
+        "scratchpad_cross_monitor" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.scratchpad_cross_monitor = v;
             }
         }
         "auto_reload_config" => {

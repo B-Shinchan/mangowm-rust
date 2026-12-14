@@ -992,7 +992,9 @@ offset_x = 20
         )
     );
     assert_eq!(conf.window_rules[3].offset_x, Some(20));
+    assert_eq!(r2.is_named_scratchpad, Some(true));
     for applied_key in [
+        "window_rule.is_named_scratchpad",
         "window_rule.width",
         "window_rule.height",
         "window_rule.offset_x",
@@ -1006,7 +1008,6 @@ offset_x = 20
     }
     for expected_key in [
         "window_rule.global_key_binding",
-        "window_rule.is_named_scratchpad",
         "window_rule.monitor",
         "window_rule.scroller_proportion",
         "window_rule.tags(0)",

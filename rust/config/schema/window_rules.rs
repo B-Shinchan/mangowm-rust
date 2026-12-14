@@ -35,12 +35,6 @@ const UNSUPPORTED_WINDOW_RULE_FIELDS: &[(&str, &str, WindowRuleValueKind, &str)]
         DEFER_WIN_RULE_PLACEMENT,
     ),
     (
-        "is_named_scratchpad",
-        "window_rule.is_named_scratchpad",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_STATE,
-    ),
-    (
         "is_global",
         "window_rule.is_global",
         WindowRuleValueKind::BoolInt,
@@ -186,6 +180,7 @@ pub(crate) fn parse_window_rule_pairs(
     let mut title: Option<String> = None;
     let mut title_regex: Option<Regex> = None;
     let mut is_floating: Option<bool> = None;
+    let mut is_named_scratchpad = None;
     let mut is_fake_fullscreen = None;
     let mut is_fullscreen: Option<bool> = None;
     let mut is_maximized: Option<bool> = None;
@@ -257,14 +252,30 @@ pub(crate) fn parse_window_rule_pairs(
                     has_error = true;
                 }
             },
-            "is_floating" | "is_fake_fullscreen" | "is_fullscreen" | "is_maximized"
-            | "is_open_silent" | "is_tag_silent" | "no_focus" | "no_border" | "no_animation"
-            | "no_fade_in" | "no_blur" | "no_radius" | "no_shadow" | "no_force_center"
-            | "activation_bypass" | "allow_csd" => {
+            "is_named_scratchpad"
+            | "is_floating"
+            | "is_fake_fullscreen"
+            | "is_fullscreen"
+            | "is_maximized"
+            | "is_open_silent"
+            | "is_tag_silent"
+            | "no_focus"
+            | "no_border"
+            | "no_animation"
+            | "no_fade_in"
+            | "no_blur"
+            | "no_radius"
+            | "no_shadow"
+            | "no_force_center"
+            | "activation_bypass"
+            | "allow_csd" => {
                 let (property, label) = match key {
                     "is_floating" => (&mut is_floating, "window_rule.is_floating"),
                     "is_fake_fullscreen" => {
                         (&mut is_fake_fullscreen, "window_rule.is_fake_fullscreen")
+                    }
+                    "is_named_scratchpad" => {
+                        (&mut is_named_scratchpad, "window_rule.is_named_scratchpad")
                     }
                     "is_fullscreen" => (&mut is_fullscreen, "window_rule.is_fullscreen"),
                     "is_maximized" => (&mut is_maximized, "window_rule.is_maximized"),
@@ -454,6 +465,7 @@ pub(crate) fn parse_window_rule_pairs(
                 app_id,
                 title,
                 is_floating,
+                is_named_scratchpad,
                 is_fake_fullscreen,
                 is_fullscreen,
                 is_maximized,

@@ -153,6 +153,9 @@ impl Desktop {
             DispatchAction::ToggleAllFloating => self.toggle_all_floating(),
             DispatchAction::Minimize => self.minimize_focused(),
             DispatchAction::RestoreMinimized => self.restore_minimized(),
+            DispatchAction::NamedScratchpad(app, title, cmd) => {
+                self.toggle_named_scratchpad(&app, &title, &cmd)?
+            }
             DispatchAction::ToggleScratchpad => self.toggle_scratchpad(),
             DispatchAction::FocusWindowOrWorkspace(direction) => {
                 self.focus_window_or_workspace(direction)

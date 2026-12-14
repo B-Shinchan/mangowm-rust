@@ -396,6 +396,7 @@ impl Desktop {
                 }
             } else if self.windows[idx].floating {
                 self.windows[idx].floating = false;
+                self.windows[idx].named_scratchpad = false;
                 self.windows[idx].scratchpad = None;
             }
         }

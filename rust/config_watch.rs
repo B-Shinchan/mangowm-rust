@@ -166,8 +166,7 @@ mod tests {
         let root = tmp.path().join("config.conf");
         let child = tmp.path().join("keys.conf");
         let other = tmp.path().join("temp");
-        fs::write(&root, "source=./keys.conf\n").unwrap();
-        fs::write(&child, "repeat_rate=23\n").unwrap();
+        fs::write(&root, "source_optional=./keys.conf\n").unwrap();
         let display = Display::<Desktop>::new().unwrap();
         let config = crate::config::MangoConfig::load_for_check(Some(&root)).unwrap();
         let mut desktop = Desktop::new_with_config(display.handle(), config).unwrap();

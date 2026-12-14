@@ -95,6 +95,7 @@ pub(crate) struct ClientWindow {
     // Advertise fullscreen to the client independently of output ownership.
     pub(crate) fake_fullscreen: bool,
     pub(crate) floating: bool,
+    pub(crate) named_scratchpad: bool,
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
     pending_open: Option<crate::config::preset::AnimationEffectType>,
@@ -414,6 +415,7 @@ impl Desktop {
             presentation: Presentation::Tiled,
             fake_fullscreen: false,
             floating: false,
+            named_scratchpad: false,
             scratchpad: None,
             urgent: false,
             pending_open: None,
@@ -497,6 +499,7 @@ impl Desktop {
             entry.presentation = Presentation::Tiled;
             entry.tiled_geometry = Rectangle::default();
             entry.floating = false;
+            entry.named_scratchpad = false;
             entry.scratchpad = None;
             entry.float_geometry = None;
             toplevel.with_pending_state(|pending| {
@@ -572,6 +575,7 @@ impl Desktop {
         let mut rule_maximized: Option<bool> = None;
         let mut rule_tags: Option<TagSet> = None;
         let mut open_silent = false;
+        let mut named = false;
         let mut tag_silent = false;
         let mut no_focus = false;
         let mut no_force_center = false;
@@ -588,6 +592,9 @@ impl Desktop {
             }
             if rule.once {
                 self.applied_once_window_rules.insert(idx);
+            }
+            if let Some(v) = rule.is_named_scratchpad {
+                named = v;
             }
             if let Some(v) = rule.activation_bypass {
                 entry.activation_bypass = v;
@@ -690,10 +697,11 @@ impl Desktop {
             .config
             .resolve_tag_settings(tag_num, monitor.as_ref().map(OwnedMonitorMatch::as_match))
             .open_as_floating;
-        let should_float = match rule_floating {
-            Some(explicit) => explicit,
-            None => entry.floating || open_as_floating,
-        };
+        let should_float = named
+            || match rule_floating {
+                Some(explicit) => explicit,
+                None => entry.floating || open_as_floating,
+            };
         if let Some(out_name) = entry.output_name.as_ref() {
             let label = window_label(&entry.window);
             if !label.is_empty() {
@@ -780,6 +788,10 @@ impl Desktop {
         if !open_silent && !no_focus && tags.intersects(state.view) {
             state.set_focus(state.view.first(), Some(window));
         }
+        if named && let Some(name) = owner {
+            let id = self.windows[insert_idx].id;
+            self.show_named_scratchpad(id, &name, rule_width.is_some() || rule_height.is_some());
+        }
     }
 
     pub(crate) fn request_presentation(
@@ -840,6 +852,7 @@ impl Desktop {
         }
         self.windows[index].presentation = presentation;
         if enabled {
+            self.windows[index].named_scratchpad = false;
             self.windows[index].scratchpad = None;
         }
         if enabled
@@ -957,6 +970,7 @@ impl Desktop {
         };
         if self.windows[index].floating && self.windows[index].presentation == Presentation::Tiled {
             self.windows[index].floating = false;
+            self.windows[index].named_scratchpad = false;
             self.windows[index].scratchpad = None;
         } else if !self.make_floating(index, true) {
             return;

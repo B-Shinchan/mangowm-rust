@@ -389,7 +389,10 @@ impl LoadState {
                 }
                 self.include_stack.remove(&canonical);
             }
-            Err(err) if optional && err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) if optional && err.kind() == std::io::ErrorKind::NotFound => {
+                // Keep the path so creating the optional file can trigger a reload.
+                self.loaded_files.push(target);
+            }
             Err(err) => {
                 self.errors.record_error(
                     Some(&file_str),

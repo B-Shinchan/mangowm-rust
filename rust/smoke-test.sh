@@ -48,7 +48,7 @@ cleanup() {
 trap cleanup EXIT
 
 : >"$runtime_dir/compositor.log"
-printf '%s\n' 'window_rule=title:^Mango X11 smoke test$,is_floating:1' >"$runtime_dir/smoke.conf"
+printf '%s\n' 'window_rule=title:^Mango X11 smoke test$,is_floating:1' 'window_rule=title:^MangoNamed$,is_named_scratchpad:1,width:420,height:320' >"$runtime_dir/smoke.conf"
 "$compositor_bin" -c "$runtime_dir/smoke.conf" >"$runtime_dir/compositor.log" 2>&1 &
 compositor_pid=$!
 socket_name=""
@@ -189,6 +189,40 @@ assert any(client["is_xwayland"] and client["is_floating"]
             sleep 0.1
         done
         ! "$mmsg_bin" get all-clients | grep -qE '"is_xwayland"[[:space:]]*:[[:space:]]*true'
+        # Launch through the compositor, then recall the same X11 client without respawning.
+        timeout 12 python3 - "$mmsg_bin" <<'PY'
+import json
+import subprocess
+import sys
+import time
+
+def call(*args):
+    return json.loads(subprocess.check_output([sys.argv[1], *args], timeout=2))
+
+action = "toggle_named_scratchpad,none,^MangoNamed$,xterm -T MangoNamed -e sleep 15"
+assert call("dispatch", action) == {"success": True}
+for _ in range(60):
+    clients = call("get", "all-clients")["clients"]
+    if len(clients) == 1 and clients[0]["is_namedscratchpad"]:
+        break
+    time.sleep(0.05)
+else:
+    raise AssertionError(("named scratchpad rule failed", clients))
+first = clients[0]
+assert first["is_xwayland"] and first["is_floating"] and first["is_scratchpad"]
+assert (first["width"], first["height"]) == (420, 320), first
+for hidden in (True, False):
+    assert call("dispatch", action) == {"success": True}
+    current, = call("get", "all-clients")["clients"]
+    assert current["id"] == first["id"] and current["is_minimized"] == hidden, current
+assert call("dispatch", "killclient") == {"success": True}
+for _ in range(60):
+    if not call("get", "all-clients")["clients"]:
+        break
+    time.sleep(0.05)
+else:
+    raise AssertionError("named scratchpad did not close")
+PY
     elif [ "${MANGO_EXPECT_XWAYLAND:-0}" = 1 ]; then
         cat "$runtime_dir/compositor.log"
         exit 1
@@ -335,6 +369,18 @@ restored = call("get", "focusing-client")
 assert restored["id"] == client["id"] and restored["is_visible"]
 assert not restored["is_minimized"] and not restored["is_scratchpad"]
 assert geometry(restored) == original
+
+named_action = "toggle_named_scratchpad,^.+$,none"
+assert call("dispatch", named_action) == {"success": True}
+named = call("get", "focusing-client")
+assert named["is_namedscratchpad"] and named["is_scratchpad"] and named["is_floating"]
+assert call("dispatch", named_action) == {"success": True}
+assert call("dispatch", "toggle_scratchpad") == {"success": True}
+assert call("get", "client", str(client["id"]))["is_minimized"]
+assert call("dispatch", named_action) == {"success": True}
+assert call("get", "focusing-client")["id"] == client["id"]
+assert call("dispatch", "restore_minimized") == {"success": True}
+assert not call("get", "focusing-client")["is_namedscratchpad"]
 
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     sock.connect(os.environ["MANGO_INSTANCE_SIGNATURE"])

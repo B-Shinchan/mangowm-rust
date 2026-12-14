@@ -382,6 +382,7 @@ fn client(desktop: &Desktop, entry: &ClientWindow) -> Value {
         "is_floating": entry.floating,
         "is_minimized": entry.minimized(),
         "is_urgent": entry.urgent,
+        "is_namedscratchpad": entry.named_scratchpad,
         "is_scratchpad": entry.scratchpad.is_some(),
         "x": geometry.loc.x, "y": geometry.loc.y,
         "width": geometry.size.w, "height": geometry.size.h,

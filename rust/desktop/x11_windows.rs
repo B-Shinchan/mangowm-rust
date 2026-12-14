@@ -101,6 +101,7 @@ impl Desktop {
             presentation,
             fake_fullscreen: false,
             floating,
+            named_scratchpad: false,
             scratchpad: None,
             urgent: false,
             pending_open: None,
@@ -260,6 +261,7 @@ impl Desktop {
             }
             if enabled {
                 entry.presentation = requested;
+                entry.named_scratchpad = false;
                 entry.scratchpad = None;
             } else if entry.presentation == requested {
                 entry.presentation = Presentation::Tiled;
@@ -281,7 +283,11 @@ impl Desktop {
             && self.windows[index].minimized()
             && let Some(name) = self.active_output_name()
         {
-            self.place_scratchpad(index, &name, self.view(), false);
+            if self.windows[index].named_scratchpad {
+                self.unminimize(index);
+            } else {
+                self.place_scratchpad(index, &name, self.view(), false);
+            }
             self.x11_dirty = true;
         }
     }

@@ -54,8 +54,17 @@ impl Desktop {
     }
 
     pub(super) fn unminimize(&mut self, index: usize) {
+        let entry = &self.windows[index];
+        if entry.named_scratchpad
+            && entry.minimized()
+            && let Some(name) = entry.output_name.clone()
+        {
+            self.show_named_scratchpad(entry.id, &name, false);
+            return;
+        }
         let entry = &mut self.windows[index];
         if let Some(Scratchpad::Hidden { was_floating, .. }) = entry.scratchpad {
+            entry.named_scratchpad = false;
             entry.scratchpad = None;
             entry.floating = was_floating;
             entry.set_suspended(false);
@@ -95,19 +104,118 @@ impl Desktop {
         self.place_scratchpad(index, &name, tags, false);
     }
 
+    fn hide_other_scratchpads(&mut self, name: &str, keep: Option<u64>) {
+        if !self.config.layout.single_scratchpad {
+            return;
+        }
+        let cross = self.config.layout.scratchpad_cross_monitor;
+        // Minimizing moves entries to the tail, so walk original indices backwards.
+        for i in (0..self.windows.len()).rev() {
+            let e = &self.windows[i];
+            if (cross || e.output_name.as_deref() == Some(name))
+                && Some(e.id) != keep
+                && matches!(e.scratchpad, Some(Scratchpad::Shown { .. }))
+                && (keep.is_some() || e.named_scratchpad)
+            {
+                self.minimize(i);
+            }
+        }
+    }
+
+    pub(super) fn show_named_scratchpad(&mut self, id: u64, name: &str, custom_size: bool) {
+        self.hide_other_scratchpads(name, Some(id));
+        let Some(index) = self.windows.iter().position(|e| e.id == id) else {
+            return;
+        };
+        let tags = self.view_for(name);
+        let entry = &mut self.windows[index];
+        entry.named_scratchpad = true;
+        if entry.scratchpad.is_none() {
+            entry.scratchpad = Some(Scratchpad::Hidden {
+                was_floating: entry.floating,
+                previously_shown: custom_size,
+            });
+        }
+        self.place_scratchpad(index, name, tags, true);
+    }
+
+    pub(crate) fn toggle_named_scratchpad(
+        &mut self,
+        app: &str,
+        title: &str,
+        cmd: &str,
+    ) -> Result<(), String> {
+        let Some(name) = self.active_output_name() else {
+            return Ok(());
+        };
+        let compile = |pattern: &str| {
+            (!pattern.is_empty() && pattern != "none")
+                .then(|| fancy_regex::Regex::new(pattern).map_err(|e| e.to_string()))
+                .transpose()
+        };
+        let app = compile(app)?;
+        let title = compile(title)?;
+        let matches = |re: &Option<fancy_regex::Regex>, s: Option<String>| {
+            re.as_ref().is_none_or(|r| {
+                r.is_match(s.as_deref().filter(|s| !s.is_empty()).unwrap_or("broken"))
+                    .unwrap_or(false)
+            })
+        };
+        let index = self.windows.iter().position(|entry| {
+            if !entry.mapped
+                || (!self.config.layout.scratchpad_cross_monitor
+                    && entry.output_name.as_ref() != Some(&name))
+            {
+                return false;
+            }
+            let (a, t) = super::window_identifiers(&entry.window);
+            matches(&app, a) && matches(&title, t)
+        });
+        let Some(index) = index else {
+            if cmd.is_empty() {
+                return Err("no matching scratchpad".into());
+            }
+            self.spawn_command(cmd, true);
+            return Ok(());
+        };
+        let entry = &self.windows[index];
+        if matches!(entry.scratchpad, Some(Scratchpad::Shown { .. }))
+            && entry.output_name.as_ref() == Some(&name)
+            && entry.tags.intersects(self.view_for(&name))
+        {
+            self.windows[index].named_scratchpad = true;
+            self.minimize(index);
+        } else {
+            self.show_named_scratchpad(entry.id, &name, false);
+        }
+        Ok(())
+    }
+
     pub(crate) fn toggle_scratchpad(&mut self) {
         let Some(name) = self.active_output_name() else {
             return;
         };
-        if let Some(index) = self.windows.iter().position(|entry| {
-            entry.output_name.as_ref() == Some(&name)
-                && matches!(entry.scratchpad, Some(Scratchpad::Shown { .. }))
-        }) {
-            self.minimize(index);
+        self.hide_other_scratchpads(&name, None);
+        let cross = self.config.layout.scratchpad_cross_monitor;
+        let eligible = |e: &ClientWindow| {
+            !e.named_scratchpad && (cross || e.output_name.as_ref() == Some(&name))
+        };
+        if let Some(index) = self
+            .windows
+            .iter()
+            .position(|e| eligible(e) && matches!(e.scratchpad, Some(Scratchpad::Shown { .. })))
+        {
+            if self.windows[index].output_name.as_ref() == Some(&name)
+                && self.windows[index].tags.intersects(self.view())
+            {
+                self.minimize(index);
+            } else {
+                self.place_scratchpad(index, &name, self.view(), true);
+            }
         } else if let Some(index) = self
             .windows
             .iter()
-            .rposition(|entry| entry.output_name.as_ref() == Some(&name) && entry.minimized())
+            .rposition(|e| eligible(e) && e.minimized())
         {
             self.place_scratchpad(index, &name, self.view(), true);
         }
@@ -162,6 +270,9 @@ impl Desktop {
         entry.presentation = Presentation::Tiled;
         entry.output_name = Some(name.to_owned());
         entry.tags = tags;
+        if !show {
+            entry.named_scratchpad = false;
+        }
         if show {
             entry.scratchpad = Some(Scratchpad::Shown { was_floating });
         }

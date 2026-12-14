@@ -106,6 +106,8 @@ pub struct LayoutConfig {
     pub border_color: ColorRgba,
     pub urgent_color: ColorRgba,
     pub smart_gaps: bool,
+    pub single_scratchpad: bool,
+    pub scratchpad_cross_monitor: bool,
     pub scratchpad_width_ratio: f32,
     pub scratchpad_height_ratio: f32,
     pub default_master_factor: f32,
@@ -206,6 +208,8 @@ impl Default for LayoutConfig {
             border_color: ColorRgba::from_u32_rgba(0x444444ff),
             urgent_color: ColorRgba::from_u32_rgba(0xad401fff),
             smart_gaps: false,
+            single_scratchpad: true,
+            scratchpad_cross_monitor: false,
             scratchpad_width_ratio: 0.8,
             scratchpad_height_ratio: 0.9,
             default_master_factor: 0.55,
@@ -291,6 +295,7 @@ pub struct WindowRuleConfig {
     pub app_id: Option<String>,
     pub title: Option<String>,
     pub is_floating: Option<bool>,
+    pub is_named_scratchpad: Option<bool>,
     pub is_fake_fullscreen: Option<bool>,
     pub is_fullscreen: Option<bool>,
     pub is_maximized: Option<bool>,
@@ -324,6 +329,7 @@ impl PartialEq for WindowRuleConfig {
             && self.app_id == other.app_id
             && self.title == other.title
             && self.is_floating == other.is_floating
+            && self.is_named_scratchpad == other.is_named_scratchpad
             && self.is_fake_fullscreen == other.is_fake_fullscreen
             && self.is_fullscreen == other.is_fullscreen
             && self.is_maximized == other.is_maximized
@@ -384,6 +390,7 @@ impl WindowRuleConfig {
 #[derive(Clone, Debug)]
 pub struct MangoConfig {
     pub source_path: Option<PathBuf>,
+    /// Configuration dependencies, including absent optional includes.
     pub loaded_files: Vec<PathBuf>,
     pub layout: LayoutConfig,
     pub keyboard: KeyboardConfig,

@@ -64,6 +64,9 @@ bind=alt,k,toggle_named_scratchpad,none,kitty-scratch,kitty -T kitty-scratch
 
 ## Appearance
 
+**Rust port status.** Ordinary scratchpads use the ratios below on first show. A zero ratio keeps that dimension. Hiding and recalling the same scratchpad on the same output preserves manual sizing. Named scratchpads, their rules and the special workspace below describe upstream behavior and remain unavailable in this port.
+
+
 You can customize the size of scratchpad windows relative to the screen.
 When a named scratchpad rule does not specify `width` or `height`, its floating
 window uses these ratios. An explicit `width` or `height` in the rule takes

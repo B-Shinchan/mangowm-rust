@@ -174,7 +174,7 @@ Relative `source` / `source_optional` paths resolve from the parent config file'
 | `togglefloating` | - | Toggle floating state. |
 | `toggle_all_floating` | - | Toggle all visible clients floating state. |
 | `togglefullscreen` | - | Toggle fullscreen. |
-| `togglefakefullscreen` | - | Toggle "fake" fullscreen (remains constrained). |
+| `togglefakefullscreen` | - | Ask the application to use fullscreen UI within its current slot. From real fullscreen, restore the normal slot first. |
 | `togglemaximizescreen` | - | Maximize window (keep decoration/bar). |
 | `toggleglobal` | - | Pin window to all tags. |
 | `toggle_render_border` | - | Toggle border rendering. |
@@ -279,7 +279,7 @@ It is formed by tag numbers `1`–`9`, optionally combined with `|`.
 | `create_virtual_output` | - | Create a headless monitor (for VNC/Sunshine). |
 | `destroy_all_virtual_output` | - | Destroy all virtual monitors. |
 | `toggleoverlay` | - | Toggle overlay state for the focused window. |
-| `toggle_trackpad_enable` | - | Toggle trackpad enable. |
+| `toggle_trackpad_enable` | - | Toggle the trackpad disable override. Re-enabling restores the configured send-events policy. |
 | `setkeymode` | `mode` | Set key_mode. |
 | `switch_keyboard_layout` | `[index]` | Select a keyboard layout by its one-based index. An omitted, zero or unavailable index cycles to the next layout. |
 | `setoption` | `key,value` | Set config option temporarily. |

@@ -35,24 +35,6 @@ const UNSUPPORTED_WINDOW_RULE_FIELDS: &[(&str, &str, WindowRuleValueKind, &str)]
         DEFER_WIN_RULE_PLACEMENT,
     ),
     (
-        "is_global",
-        "window_rule.is_global",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_STATE,
-    ),
-    (
-        "is_unmanaged_global",
-        "window_rule.is_unmanaged_global",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_STATE,
-    ),
-    (
-        "is_overlay",
-        "window_rule.is_overlay",
-        WindowRuleValueKind::BoolInt,
-        DEFER_WIN_RULE_STATE,
-    ),
-    (
         "stay_focused",
         "window_rule.stay_focused",
         WindowRuleValueKind::BoolInt,
@@ -180,6 +162,9 @@ pub(crate) fn parse_window_rule_pairs(
     let mut title: Option<String> = None;
     let mut title_regex: Option<Regex> = None;
     let mut is_floating: Option<bool> = None;
+    let mut is_global = None;
+    let mut is_overlay = None;
+    let mut is_unmanaged_global = None;
     let mut is_named_scratchpad = None;
     let mut is_fake_fullscreen = None;
     let mut is_fullscreen: Option<bool> = None;
@@ -252,7 +237,10 @@ pub(crate) fn parse_window_rule_pairs(
                     has_error = true;
                 }
             },
-            "is_named_scratchpad"
+            "is_global"
+            | "is_overlay"
+            | "is_unmanaged_global"
+            | "is_named_scratchpad"
             | "is_floating"
             | "is_fake_fullscreen"
             | "is_fullscreen"
@@ -273,6 +261,11 @@ pub(crate) fn parse_window_rule_pairs(
                     "is_floating" => (&mut is_floating, "window_rule.is_floating"),
                     "is_fake_fullscreen" => {
                         (&mut is_fake_fullscreen, "window_rule.is_fake_fullscreen")
+                    }
+                    "is_global" => (&mut is_global, "window_rule.is_global"),
+                    "is_overlay" => (&mut is_overlay, "window_rule.is_overlay"),
+                    "is_unmanaged_global" => {
+                        (&mut is_unmanaged_global, "window_rule.is_unmanaged_global")
                     }
                     "is_named_scratchpad" => {
                         (&mut is_named_scratchpad, "window_rule.is_named_scratchpad")
@@ -465,6 +458,9 @@ pub(crate) fn parse_window_rule_pairs(
                 app_id,
                 title,
                 is_floating,
+                is_global,
+                is_overlay,
+                is_unmanaged_global,
                 is_named_scratchpad,
                 is_fake_fullscreen,
                 is_fullscreen,

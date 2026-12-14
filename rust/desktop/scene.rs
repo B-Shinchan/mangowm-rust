@@ -325,10 +325,14 @@ impl Desktop {
             if entry.border_width > 0 {
                 let color = if entry.urgent {
                     cfg.urgent_color
-                } else if entry.presentation == Presentation::Maximized {
-                    cfg.maximized_screen_color
-                } else if entry.scratchpad.is_some() {
+                } else if active && entry.scratchpad.is_some() {
                     cfg.scratchpad_color
+                } else if active && entry.global {
+                    cfg.global_color
+                } else if active && entry.overlay {
+                    cfg.overlay_color
+                } else if active && entry.presentation == Presentation::Maximized {
+                    cfg.maximized_screen_color
                 } else {
                     tint_between(cfg.border_color, cfg.focus_color, weight)
                 };

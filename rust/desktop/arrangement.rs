@@ -60,6 +60,17 @@ impl Desktop {
         let mut active_focus: Option<Window> = None;
 
         for (out_name, output_bounds, bounds, scale) in mapped_outputs {
+            // Upstream copies the current mask on arrange, so unpinning
+            // leaves a global window on the tags where it was last seen.
+            let current = self.view_for(&out_name);
+            for entry in &mut self.windows {
+                if (entry.global || entry.unmanaged_global)
+                    && !entry.minimized()
+                    && entry.output_name.as_deref() == Some(&out_name)
+                {
+                    entry.tags = current;
+                }
+            }
             self.apply_tag_gather(&out_name);
             let (
                 view,
@@ -306,6 +317,7 @@ impl Desktop {
                 entry
                     .window
                     .override_z_index(match (entry.presentation, entry.floating) {
+                        _ if entry.overlay => 4,
                         (Presentation::Fullscreen, _) => 3,
                         (Presentation::Maximized, _) => 1,
                         (Presentation::Tiled, true) => 2,
@@ -418,9 +430,20 @@ impl Desktop {
                     .map_element(entry.window.clone(), position, false);
             }
 
-            let out_focus = self
-                .preferred_visible_window(&out_name, state_focus.as_ref())
-                .map(|entry| entry.window.clone());
+            let out_focus = state_focus
+                .as_ref()
+                .filter(|window| {
+                    visible.contains(window)
+                        && self
+                            .windows
+                            .iter()
+                            .any(|e| e.overlay && !e.unmanaged_global && &e.window == *window)
+                })
+                .cloned()
+                .or_else(|| {
+                    self.preferred_visible_window(&out_name, state_focus.as_ref())
+                        .map(|entry| entry.window.clone())
+                });
             if let Some(window) = &out_focus {
                 self.space.raise_element(window, false);
             }

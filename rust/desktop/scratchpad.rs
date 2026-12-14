@@ -33,6 +33,7 @@ impl Desktop {
             return;
         }
         let mut entry = self.windows.remove(index);
+        entry.global = false;
         let was_floating = entry
             .scratchpad
             .map_or(entry.floating, Scratchpad::was_floating);

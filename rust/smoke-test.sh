@@ -48,7 +48,7 @@ cleanup() {
 trap cleanup EXIT
 
 : >"$runtime_dir/compositor.log"
-printf '%s\n' 'window_rule=title:^Mango X11 smoke test$,is_floating:1' 'window_rule=title:^MangoNamed$,is_named_scratchpad:1,width:420,height:320' >"$runtime_dir/smoke.conf"
+printf '%s\n' 'window_rule=title:^Mango X11 smoke test$,is_floating:1,is_overlay:1' 'window_rule=title:^MangoNamed$,is_named_scratchpad:1,width:420,height:320' >"$runtime_dir/smoke.conf"
 "$compositor_bin" -c "$runtime_dir/smoke.conf" >"$runtime_dir/compositor.log" 2>&1 &
 compositor_pid=$!
 socket_name=""
@@ -116,7 +116,7 @@ import json
 import sys
 
 clients = json.load(sys.stdin)["clients"]
-assert any(client["is_xwayland"] and client["is_floating"]
+assert any(client["is_xwayland"] and client["is_floating"] and client["is_overlay"]
            and client["foreign_toplevel_id"]
            and client["title"] == "Mango X11 smoke test" for client in clients), clients
 '
@@ -255,6 +255,39 @@ for _ in {1..80}; do
     sleep 0.1
 done
 [ "$client_ready" = yes ]
+
+# Global windows adopt the active mask, including multi-tag views.
+timeout 10 python3 - "$mmsg_bin" <<'PY'
+import json, subprocess, sys
+
+def call(*args):
+    return json.loads(subprocess.check_output([sys.argv[1], *args], timeout=2))
+
+def dispatch(action):
+    assert call("dispatch", action) == {"success": True}, action
+
+client = call("get", "focusing-client")
+assert not any(client[k] for k in ("is_global", "is_unglobal", "is_overlay"))
+dispatch("toggleglobal")
+dispatch("view,2")
+dispatch("toggleview,3")
+pinned = call("get", "focusing-client")
+assert pinned["id"] == client["id"] and pinned["is_global"] and pinned["tags"] == [2,3], pinned
+dispatch("toggleview,3")
+dispatch("toggleglobal")
+dispatch("view,1")
+hidden = call("get", "client", str(client["id"]))
+assert not hidden["is_visible"] and hidden["tags"] == [2] and not hidden["is_global"]
+dispatch("view,2")
+dispatch("tag,1")
+dispatch("toggleoverlay")
+assert call("get", "focusing-client")["is_overlay"]
+dispatch("toggleoverlay")
+dispatch("togglefullscreen")
+dispatch("toggleoverlay")
+assert not call("get", "focusing-client")["is_overlay"]
+dispatch("togglefullscreen")
+PY
 
 timeout 22 python3 - "$mmsg_bin" "$client_bin" <<'PY'
 import json

@@ -592,8 +592,16 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::Color
     ),
-    opt!("global_color", DEFER_RENDER, GlobalValueKind::Color),
-    opt!("overlay_color", DEFER_RENDER, GlobalValueKind::Color),
+    opt!(
+        "global_color",
+        OptionHandling::Applied,
+        GlobalValueKind::Color
+    ),
+    opt!(
+        "overlay_color",
+        OptionHandling::Applied,
+        GlobalValueKind::Color
+    ),
     opt!("group_bar_decorate_font_desc", DEFER_RENDER),
     opt!(
         "group_bar_decorate_fg_color",
@@ -1460,12 +1468,19 @@ fn apply_layout_option(
                 );
             }
         }
-        "shadows_color" | "scratchpad_color" | "maximized_screen_color" | "border_color" => {
+        "global_color"
+        | "overlay_color"
+        | "shadows_color"
+        | "scratchpad_color"
+        | "maximized_screen_color"
+        | "border_color" => {
             if let Some(c) =
                 parse_color(trimmed).filter(|c| c.to_premultiplied().iter().all(|n| n.is_finite()))
             {
                 match key {
                     "shadows_color" => layout.shadows_color = c,
+                    "global_color" => layout.global_color = c,
+                    "overlay_color" => layout.overlay_color = c,
                     "scratchpad_color" => layout.scratchpad_color = c,
                     "maximized_screen_color" => layout.maximized_screen_color = c,
                     _ => layout.border_color = c,

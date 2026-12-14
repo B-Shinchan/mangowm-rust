@@ -95,6 +95,9 @@ pub(crate) struct ClientWindow {
     // Advertise fullscreen to the client independently of output ownership.
     pub(crate) fake_fullscreen: bool,
     pub(crate) floating: bool,
+    pub(crate) global: bool,
+    pub(crate) overlay: bool,
+    pub(crate) unmanaged_global: bool,
     pub(crate) named_scratchpad: bool,
     pub(crate) scratchpad: Option<Scratchpad>,
     pub(crate) urgent: bool,
@@ -415,6 +418,9 @@ impl Desktop {
             presentation: Presentation::Tiled,
             fake_fullscreen: false,
             floating: false,
+            global: false,
+            overlay: false,
+            unmanaged_global: false,
             named_scratchpad: false,
             scratchpad: None,
             urgent: false,
@@ -499,6 +505,9 @@ impl Desktop {
             entry.presentation = Presentation::Tiled;
             entry.tiled_geometry = Rectangle::default();
             entry.floating = false;
+            entry.global = false;
+            entry.overlay = false;
+            entry.unmanaged_global = false;
             entry.named_scratchpad = false;
             entry.scratchpad = None;
             entry.float_geometry = None;
@@ -592,6 +601,15 @@ impl Desktop {
             }
             if rule.once {
                 self.applied_once_window_rules.insert(idx);
+            }
+            if let Some(v) = rule.is_global {
+                entry.global = v;
+            }
+            if let Some(v) = rule.is_overlay {
+                entry.overlay = v;
+            }
+            if let Some(v) = rule.is_unmanaged_global {
+                entry.unmanaged_global = v;
             }
             if let Some(v) = rule.is_named_scratchpad {
                 named = v;
@@ -697,7 +715,8 @@ impl Desktop {
             .config
             .resolve_tag_settings(tag_num, monitor.as_ref().map(OwnedMonitorMatch::as_match))
             .open_as_floating;
-        let should_float = named
+        let should_float = entry.unmanaged_global
+            || named
             || match rule_floating {
                 Some(explicit) => explicit,
                 None => entry.floating || open_as_floating,
@@ -785,7 +804,11 @@ impl Desktop {
             self.output_states.set_view(Some(name), tags, false);
         }
         let state = self.output_states.state_for_mut(owner.as_deref());
-        if !open_silent && !no_focus && tags.intersects(state.view) {
+        if !self.windows[insert_idx].unmanaged_global
+            && !open_silent
+            && !no_focus
+            && tags.intersects(state.view)
+        {
             state.set_focus(state.view.first(), Some(window));
         }
         if named && let Some(name) = owner {
@@ -959,6 +982,32 @@ impl Desktop {
         self.windows
             .iter()
             .position(|entry| &entry.window == focused)
+    }
+
+    pub(crate) fn toggle_global(&mut self) {
+        let Some(index) = self.focused_window_index() else {
+            return;
+        };
+        let entry = &mut self.windows[index];
+        if entry.minimized() {
+            return;
+        }
+        entry.scratchpad = None;
+        entry.named_scratchpad = false;
+        entry.global = !entry.global;
+        self.relayout();
+    }
+
+    pub(crate) fn toggle_overlay(&mut self) {
+        let Some(index) = self.focused_window_index() else {
+            return;
+        };
+        let entry = &mut self.windows[index];
+        if entry.presentation == Presentation::Fullscreen {
+            return;
+        }
+        entry.overlay = !entry.overlay;
+        self.relayout();
     }
 
     pub(crate) fn toggle_floating(&mut self) {
@@ -1392,6 +1441,7 @@ impl Desktop {
             .filter(|entry| {
                 entry.mapped
                     && !entry.minimized()
+                    && !entry.unmanaged_global
                     && entry.output_name.as_deref() == Some(output)
                     && view.intersects(entry.tags)
             })
@@ -1412,6 +1462,28 @@ impl Desktop {
             .map(|entry| &entry.window)
     }
 
+    // Both the renderer and hit testing must agree on what is above
+    // a fullscreen surface. Shell overlay panels retain priority.
+    fn fullscreen_stack<'a>(
+        &'a self,
+        output: &Output,
+        fullscreen: &'a Window,
+    ) -> impl Iterator<Item = &'a Window> {
+        let name = output.name();
+        self.space
+            .elements()
+            .rev()
+            .filter(move |window| {
+                *window != fullscreen
+                    && self.windows.iter().any(|entry| {
+                        entry.overlay
+                            && &entry.window == *window
+                            && entry.output_name.as_ref() == Some(&name)
+                    })
+            })
+            .chain(std::iter::once(fullscreen))
+    }
+
     pub(crate) fn fullscreen_elements<R: Renderer + ImportAll>(
         &self,
         renderer: &mut R,
@@ -1422,17 +1494,21 @@ impl Desktop {
     where
         R::TextureId: Clone + Texture + 'static,
     {
-        let Some(location) = self.space.element_location(window) else {
-            return Vec::new();
-        };
         let scale = output.current_scale().fractional_scale();
-        let origin = location - window.geometry().loc - output_origin;
-        window.render_elements(
-            renderer,
-            origin.to_physical_precise_round(scale),
-            scale.into(),
-            1.0,
-        )
+        let mut elements = Vec::new();
+        for item in self.fullscreen_stack(output, window) {
+            if let Some(location) = self.space.element_location(item) {
+                let origin = location - item.geometry().loc - output_origin;
+                let surfaces: Vec<WaylandSurfaceRenderElement<R>> = item.render_elements(
+                    renderer,
+                    origin.to_physical_precise_round(scale),
+                    scale.into(),
+                    1.0,
+                );
+                elements.extend(surfaces);
+            }
+        }
+        elements
     }
 
     pub(crate) fn mapped_windows(&self) -> impl Iterator<Item = &ClientWindow> {
@@ -1540,6 +1616,13 @@ impl Desktop {
     }
 
     pub(crate) fn focus(&mut self, focus: Option<Window>) {
+        if focus.as_ref().is_some_and(|w| {
+            self.windows
+                .iter()
+                .any(|e| e.unmanaged_global && &e.window == w)
+        }) {
+            return;
+        }
         if let Some(window) = &focus
             && let Some(owner) = self
                 .windows
@@ -1599,6 +1682,7 @@ impl Desktop {
             .filter(|e| {
                 e.mapped
                     && !e.minimized()
+                    && !e.unmanaged_global
                     && e.output_name.as_deref() == Some(active_name.as_str())
                     && state.view.intersects(e.tags)
             })
@@ -1614,7 +1698,7 @@ impl Desktop {
             .iter()
             .any(|(e, _)| e.presentation == Presentation::Fullscreen)
         {
-            windows.retain(|(e, _)| e.presentation == Presentation::Fullscreen);
+            windows.retain(|(e, _)| e.overlay || e.presentation == Presentation::Fullscreen);
         }
         if scroller_orientation(state.layouts[tag_idx]).is_some()
             && let Some(scroller) = &state.scroller_states[tag_idx]
@@ -1659,7 +1743,11 @@ impl Desktop {
         self.windows
             .iter()
             .filter(|entry| {
-                if entry.id == selected_id || !entry.mapped || entry.minimized() {
+                if entry.id == selected_id
+                    || !entry.mapped
+                    || entry.minimized()
+                    || entry.unmanaged_global
+                {
                     return false;
                 }
                 let Some(out) = entry.output_name.as_deref() else {
@@ -2369,8 +2457,10 @@ impl Desktop {
         };
         if let Some(window) = self.fullscreen_window(output) {
             return panel(LayerPass::Overlay).or_else(|| {
-                let location = self.space.element_location(window)? - window.geometry().loc;
-                window_target(window, location)
+                self.fullscreen_stack(output, window).find_map(|item| {
+                    let location = self.space.element_location(item)? - item.geometry().loc;
+                    window_target(item, location)
+                })
             });
         }
         panel(LayerPass::Above)

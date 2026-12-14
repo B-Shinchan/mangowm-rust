@@ -53,6 +53,8 @@ pub(crate) enum DispatchAction {
     MoveWin(AxisChange, AxisChange),
     ToggleRenderBorder,
     SwitchKeyboardLayout(u32),
+    ToggleGlobal,
+    ToggleOverlay,
     ToggleFloating,
     ToggleTrackpad,
     ToggleFakeFullscreen,
@@ -95,7 +97,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "groupfocus",
     "groupjoin",
     "groupleave",
-    "toggleglobal",
     "togglehdr",
     "toggleoverview",
     "enteroverview",
@@ -105,7 +106,6 @@ const PENDING_UPSTREAM_ACTIONS: &[&str] = &[
     "leaveworkspaceoverview",
     "togglejump",
     "switcher",
-    "toggleoverlay",
     "togglegroupbar",
     "create_virtual_output",
     "destroy_all_virtual_output",
@@ -437,6 +437,8 @@ impl DispatchAction {
                     .clamp(0, 100) as u32,
             ),
             ["toggle_trackpad_enable"] => Self::ToggleTrackpad,
+            ["toggleglobal"] | ["toggleglobal", ""] => Self::ToggleGlobal,
+            ["toggleoverlay"] | ["toggleoverlay", ""] => Self::ToggleOverlay,
             ["togglefloating"] => Self::ToggleFloating,
             ["togglefloating", flag] => {
                 check_optional_int(Some(flag))?;

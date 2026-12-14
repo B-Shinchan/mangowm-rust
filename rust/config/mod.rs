@@ -72,6 +72,8 @@ pub struct LayoutConfig {
     pub shadows_position_y: i32,
     pub shadows_color: ColorRgba,
     pub maximized_screen_color: ColorRgba,
+    pub global_color: ColorRgba,
+    pub overlay_color: ColorRgba,
     pub scratchpad_color: ColorRgba,
     pub border_px: i32,
     pub border_radius: i32,
@@ -174,6 +176,8 @@ impl Default for LayoutConfig {
             shadows_position_y: 0,
             shadows_color: ColorRgba::from_u32_rgba(0xff),
             maximized_screen_color: ColorRgba::from_u32_rgba(0x89aa61ff),
+            global_color: ColorRgba::from_u32_rgba(0xb153a7ff),
+            overlay_color: ColorRgba::from_u32_rgba(0x14a57cff),
             scratchpad_color: ColorRgba::from_u32_rgba(0x516c93ff),
             border_px: 4,
             border_radius: 0,
@@ -295,6 +299,9 @@ pub struct WindowRuleConfig {
     pub app_id: Option<String>,
     pub title: Option<String>,
     pub is_floating: Option<bool>,
+    pub is_global: Option<bool>,
+    pub is_overlay: Option<bool>,
+    pub is_unmanaged_global: Option<bool>,
     pub is_named_scratchpad: Option<bool>,
     pub is_fake_fullscreen: Option<bool>,
     pub is_fullscreen: Option<bool>,
@@ -329,6 +336,9 @@ impl PartialEq for WindowRuleConfig {
             && self.app_id == other.app_id
             && self.title == other.title
             && self.is_floating == other.is_floating
+            && self.is_global == other.is_global
+            && self.is_overlay == other.is_overlay
+            && self.is_unmanaged_global == other.is_unmanaged_global
             && self.is_named_scratchpad == other.is_named_scratchpad
             && self.is_fake_fullscreen == other.is_fake_fullscreen
             && self.is_fullscreen == other.is_fullscreen

@@ -1184,6 +1184,9 @@ impl Desktop {
     }
 
     pub(crate) fn start_bound_drag(&mut self, button: u32, resize: bool) {
+        if self.drag.is_some() || self.session_lock.active() {
+            return;
+        }
         let point = self.pointer_location();
         let Some(PointerFocus::Window(window)) =
             self.pointer_target(point).map(|target| target.focus)
@@ -1212,14 +1215,27 @@ impl Desktop {
             );
             DragOperation::TileResize { layout, tag, grab }
         } else if resize {
-            DragOperation::Resize(crate::window_state::resize_corner(
-                self.windows[index].geometry,
+            let (edge, corner) = crate::window_state::resize_grab(
+                entry.geometry,
                 point,
-            ))
+                self.config.layout.drag_corner,
+            );
+            if self.config.layout.drag_warp_cursor {
+                self.warp_pointer_for_navigation(corner);
+            }
+            DragOperation::Resize(edge)
         } else {
             DragOperation::Move
         };
-        self.begin_drag(index, button, point, operation);
+        let start = self.pointer_location();
+        self.begin_drag(index, button, start, operation);
+        if let Some(drag) = &mut self.drag
+            && drag.button == button
+        {
+            // Absolute backends continue reporting host coordinates after a
+            // compositor warp. Keep their deltas without moving the host mouse.
+            drag.absolute_offset = start - point;
+        }
     }
 
     fn begin_drag(
@@ -1273,6 +1289,7 @@ impl Desktop {
             }
         }
         self.drag = Some(WindowDrag {
+            absolute_offset: Default::default(),
             from_tile,
             saved_float,
             id: entry.id,
@@ -1302,6 +1319,11 @@ impl Desktop {
                 .is_some_and(|pointer| !pointer.is_grabbed())
     }
 
+    pub(crate) fn absolute_drag_offset(&self) -> Point<f64, Logical> {
+        self.drag
+            .map(|drag| drag.absolute_offset)
+            .unwrap_or_default()
+    }
     pub(crate) fn update_window_drag(&mut self, point: Point<f64, Logical>) {
         let Some(drag) = self.drag else {
             return;

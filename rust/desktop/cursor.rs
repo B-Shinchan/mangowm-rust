@@ -260,7 +260,21 @@ impl Desktop {
             return vec![];
         };
         let scale = output.current_scale().fractional_scale();
-        let icon = match &self.cursor_status {
+        let drag_status = self.drag.map(|drag| {
+            use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge::*;
+            use crate::window_state::DragOperation;
+            CursorImageStatus::Named(match drag.operation {
+                DragOperation::Resize(edge) => match edge {
+                    TopLeft => CursorIcon::NwResize, TopRight => CursorIcon::NeResize,
+                    BottomLeft => CursorIcon::SwResize, BottomRight => CursorIcon::SeResize,
+                    Left => CursorIcon::WResize, Right => CursorIcon::EResize,
+                    Top => CursorIcon::NResize, Bottom => CursorIcon::SResize,
+                    _ => CursorIcon::Grab,
+                },
+                _ => CursorIcon::Grab,
+            })
+        });
+        let icon = match drag_status.as_ref().unwrap_or(&self.cursor_status) {
             CursorImageStatus::Hidden => return vec![],
             CursorImageStatus::Surface(surface) if surface.alive() => {
                 let hotspot = with_states(surface, |states| {

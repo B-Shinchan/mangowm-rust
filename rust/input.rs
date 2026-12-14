@@ -570,7 +570,9 @@ impl Desktop {
                 };
                 let point = clamp_point_to_space(
                     &self.space,
-                    event.position_transformed(bounds.size) + bounds.loc.to_f64(),
+                    event.position_transformed(bounds.size)
+                        + bounds.loc.to_f64()
+                        + self.absolute_drag_offset(),
                 );
                 let Some(point) = self.constrained_motion(&pointer, point) else {
                     pointer.frame(self);

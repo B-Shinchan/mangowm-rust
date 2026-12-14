@@ -178,6 +178,7 @@ pub(crate) enum DragOperation {
 
 #[derive(Clone, Copy)]
 pub(crate) struct WindowDrag {
+    pub(crate) absolute_offset: Point<f64, Logical>,
     pub(crate) from_tile: bool,
     pub(crate) saved_float: Option<Rectangle<i32, Logical>>,
     pub(crate) id: u64,
@@ -187,10 +188,30 @@ pub(crate) struct WindowDrag {
     pub(crate) geometry: Rectangle<i32, Logical>,
 }
 
-pub(crate) fn resize_corner(
+pub(crate) fn resize_grab(
     geometry: Rectangle<i32, Logical>,
     pointer: Point<f64, Logical>,
-) -> ResizeEdge {
+    corner: u8,
+) -> (ResizeEdge, Point<f64, Logical>) {
+    use ResizeEdge::*;
+    let edge = match corner {
+        0 => TopLeft,
+        1 => TopRight,
+        2 => BottomLeft,
+        3 => BottomRight,
+        _ => resize_corner(geometry, pointer),
+    };
+    let mut at = geometry.loc.to_f64();
+    if matches!(edge, TopRight | BottomRight) {
+        at.x += f64::from(geometry.size.w);
+    }
+    if matches!(edge, BottomLeft | BottomRight) {
+        at.y += f64::from(geometry.size.h);
+    }
+    (edge, at)
+}
+
+fn resize_corner(geometry: Rectangle<i32, Logical>, pointer: Point<f64, Logical>) -> ResizeEdge {
     let local = pointer - geometry.loc.to_f64();
     match (
         local.x < f64::from(geometry.size.w) / 2.,
@@ -301,8 +322,20 @@ mod tests {
             ),
         ] {
             let pointer = position.into();
-            assert_eq!(resize_corner(geometry, pointer), edge);
+            let at = match edge {
+                ResizeEdge::TopLeft => (0, (-200., 40.)),
+                ResizeEdge::TopRight => (1, (-100., 40.)),
+                ResizeEdge::BottomLeft => (2, (-200., 120.)),
+                ResizeEdge::BottomRight => (3, (-100., 120.)),
+                _ => unreachable!(),
+            };
+            assert_eq!(resize_grab(geometry, pointer, 4), (edge, at.1.into()));
+            assert_eq!(
+                resize_grab(geometry, (-150., 80.).into(), at.0),
+                (edge, at.1.into())
+            );
             let drag = WindowDrag {
+                absolute_offset: Default::default(),
                 from_tile: false,
                 saved_float: None,
                 id: 1,

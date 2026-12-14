@@ -19,6 +19,7 @@ animations=0
 cursor_theme=Fixture
 cursor_size=16
 mousebind=SUPER,btn_left,moveresize,curmove
+mousebind=SUPER,btn_right,moveresize,curresize
 enable_floating_snap=1
 snap_distance=30
 drop_color=0xff00ffff
@@ -129,6 +130,20 @@ try:
     drag(100, 100, 15, 15)
     floating, = [c for c in clients() if c["is_floating"]]
     assert floating["x"] == floating["y"] == 15, floating
+    for corner, warp, expected in [(3, 1, (15,15,320,250)), (0, 0, (35,35,300,230))]:
+        dispatch(f"setoption,drag_corner,{corner}")
+        dispatch(f"setoption,drag_warp_cursor,{warp}")
+        mouse("mousemove", 100, 100)
+        mouse("keydown", "Super_L")
+        mouse("mousedown", 3)
+        pos = call("get", "cursorpos")
+        assert (pos["x"],pos["y"]) == ((315,245) if warp else (100,100)), pos
+        mouse("mousemove", 120, 120)
+        mouse("mouseup", 3)
+        mouse("keyup", "Super_L")
+        floating, = [c for c in clients() if c["is_floating"]]
+        assert tuple(floating[k] for k in ("x","y","width","height")) == expected, floating
+    print("Floating resize anchors and pointer warp passed")
     dispatch("togglefloating")
     dispatch("setoption,drag_tile_to_tile,0")
     drag(250, 300, 200, 0)

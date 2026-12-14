@@ -238,6 +238,7 @@ else
     exit 1
 fi
 
+: >"$runtime_dir/client.log"
 WAYLAND_DEBUG=client "$client_bin" >"$runtime_dir/client.log" 2>&1 &
 client_pid=$!
 client_ready=no

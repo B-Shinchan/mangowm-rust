@@ -434,8 +434,12 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("drag_corner", DEFER_WM),
-    opt!("drag_warp_cursor", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!("drag_corner", OptionHandling::Applied),
+    opt!(
+        "drag_warp_cursor",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("enable_border_resize", DEFER_WM, GlobalValueKind::BoolInt),
     opt!("border_resize_size", DEFER_WM),
     opt!("monocle_tab_mode", DEFER_WM, GlobalValueKind::BoolInt),
@@ -1721,6 +1725,17 @@ fn apply_layout_option(
         "scratchpad_cross_monitor" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.scratchpad_cross_monitor = v;
+            }
+        }
+        "drag_corner" => {
+            if let Some(value) = parse_ranged_i32(key, trimmed, 0, 4, file, line, raw_line, errors)
+            {
+                layout.drag_corner = value as u8;
+            }
+        }
+        "drag_warp_cursor" => {
+            if let Some(value) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.drag_warp_cursor = value;
             }
         }
         "drag_tile_to_tile" => {

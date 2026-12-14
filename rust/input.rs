@@ -173,6 +173,9 @@ impl Desktop {
     }
 
     pub(crate) fn key_at(&mut self, code: Keycode, state: KeyState, time: u32, now: Instant) {
+        if state == KeyState::Pressed && self.config.layout.cursor_hide_on_keypress {
+            self.hide_cursor();
+        }
         self.last_input_time = time;
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
@@ -504,6 +507,14 @@ impl Desktop {
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
         ) {
             self.idle.activity(Instant::now());
+        }
+        if matches!(
+            event,
+            InputEvent::PointerMotion { .. }
+                | InputEvent::PointerMotionAbsolute { .. }
+                | InputEvent::PointerAxis { .. }
+        ) {
+            self.show_cursor(Instant::now());
         }
         match event {
             InputEvent::Keyboard { event, .. } => {

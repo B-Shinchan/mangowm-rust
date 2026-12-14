@@ -1026,6 +1026,7 @@ dependencies = [
  "wayland-protocols-plasma",
  "wayland-protocols-wlr",
  "wayland-server",
+ "xcursor",
  "xkbcommon 0.8.0",
 ]
 

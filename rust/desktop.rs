@@ -1,6 +1,7 @@
 mod activation;
 mod arrangement;
 mod config_runtime;
+mod cursor;
 mod drop_target;
 mod output_state;
 pub(crate) mod scene;
@@ -160,6 +161,8 @@ pub(crate) struct Desktop {
     pub(crate) dmabuf_global: Option<DmabufGlobal>,
     pub(crate) dmabuf_validator: Option<DmabufValidator>,
     pub(crate) popups: PopupManager,
+    cursor_activity: Option<std::time::Instant>,
+    cursors: std::cell::RefCell<cursor::Cache>,
     pub(crate) cursor_status: CursorImageStatus,
     pub(crate) pending_vt: Option<i32>,
     pub(crate) forwarded_buttons: HashSet<u32>,
@@ -275,6 +278,8 @@ impl Desktop {
             dmabuf_global: None,
             dmabuf_validator: None,
             popups: PopupManager::default(),
+            cursor_activity: Some(std::time::Instant::now()),
+            cursors: Default::default(),
             cursor_status: CursorImageStatus::default_named(),
             pending_vt: None,
             #[cfg(feature = "xwayland")]

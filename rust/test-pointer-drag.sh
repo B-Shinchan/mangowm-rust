@@ -16,13 +16,15 @@ read -r number <"$tmp/display"
 export DISPLAY=":$number"
 cat >"$tmp/test.conf" <<'CONF'
 animations=0
+cursor_theme=Fixture
+cursor_size=16
 mousebind=SUPER,btn_left,moveresize,curmove
 enable_floating_snap=1
 snap_distance=30
 drop_color=0xff00ffff
 CONF
 dbus-run-session -- python3 - "$1" "$2" "$tmp/test.conf" <<'PY'
-import json, os, subprocess as sp, sys, time
+import json, os, pathlib, struct, subprocess as sp, sys, time
 binary, mmsg, config = sys.argv[1:]
 children = []
 
@@ -47,19 +49,31 @@ def drag(x, y, dx, dy, check_preview=False):
     mouse("mousemove", x+dx, y+dy)
     if check_preview:
         # Read the private host framebuffer, including the preview above the card.
-        pixels = sp.check_output(["import", "-window", "root", "-depth", "8", "rgb:-"], timeout=5)
-        def pixel(x, y):
-            start = (1500 * y + x) * 3
-            return pixels[start:start+3]
+        pixel = framebuffer()
         magenta = bytes((255, 0, 255))
-        assert pixel(1070, 300) == magenta, pixel(1070, 300)
+        assert pixel(1010, 300) == magenta, pixel(1010, 300)
         assert pixel(250, 300) != magenta
     mouse("mouseup", 1)
     mouse("keyup", "Super_L")
 
+def framebuffer():
+    pixels = sp.check_output(["import", "-window", "root", "-depth", "8", "rgb:-"], timeout=5)
+    def pixel(x, y):
+        start = (1500 * y + x) * 3
+        return pixels[start:start+3]
+    return pixel
+
+# A 16px cyan Xcursor with its hotspot at (4, 2). Restrict only Mango's lookup.
+theme = pathlib.Path(config).parent / "Fixture" / "cursors"
+theme.mkdir(parents=True)
+header = struct.pack("<4s15I", b"Xcur", 16, 0x10000, 1, 0xfffd0002, 16, 28,
+                     36, 0xfffd0002, 16, 1, 16, 16, 4, 2, 0)
+(theme / "left_ptr").write_bytes(header + bytes((255,255,0,255)) * 256)
+
 try:
     with open(config+".log", "w") as log:
-        wm = sp.Popen([binary, "-c", config], stdout=log, stderr=log)
+        wm = sp.Popen([binary, "-c", config], stdout=log, stderr=log,
+                      env=dict(os.environ, XCURSOR_PATH=str(theme.parent.parent)))
     children.append(wm)
     for _ in range(100):
         for line in open(config+".log"):
@@ -72,6 +86,28 @@ try:
     assert "WAYLAND_DISPLAY" in os.environ and "MANGO_INSTANCE_SIGNATURE" in os.environ
     dispatch("setlayout,tile")
     mouse("search", "--onlyvisible", "--name", ".", "windowfocus")
+    mouse("mousemove", 500, 200)
+    cyan = bytes((0, 255, 255))
+    for size in (16, 32):
+        if size == 32:
+            dispatch("setoption,cursor_size,32")
+        pixel = framebuffer()
+        x, y = 500 - size // 4, 200 - size // 8
+        assert pixel(x,y) == pixel(x+size-1,y+size-1) == cyan, (size, pixel(x,y))
+        assert pixel(x-1,y) != cyan and pixel(x+size,y) != cyan
+    dispatch("setoption,cursor_hide_on_keypress,1")
+    mouse("key", "a")
+    assert framebuffer()(500,200) != cyan
+    mouse("mousemove", 510, 200)
+    assert framebuffer()(510,200) == cyan
+    dispatch("setoption,cursor_hide_timeout,1")
+    time.sleep(1.15)
+    assert framebuffer()(510,200) != cyan
+    mouse("mousemove", 520, 200)
+    assert framebuffer()(520,200) == cyan
+    dispatch("setoption,cursor_hide_timeout,0")
+    dispatch("setoption,cursor_hide_on_keypress,0")
+    print("Cursor size, hotspot, keypress hiding, timeout and motion restore passed")
     for count in (1,2):
         children.append(sp.Popen(["weston-resizor"]))
         for _ in range(100):

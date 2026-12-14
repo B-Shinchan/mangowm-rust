@@ -147,6 +147,7 @@ impl Desktop {
             );
             p.frame(self);
         }
+        self.show_cursor(std::time::Instant::now());
         self.cursor_status = CursorImageStatus::default_named();
     }
 }

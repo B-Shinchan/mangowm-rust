@@ -745,10 +745,10 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
     opt!("gesture_swipe_distance", DEFER_INPUT),
     opt!("gesture_swipe_cancel_ratio", DEFER_INPUT),
     opt!("gesture_swipe_min_speed_to_force", DEFER_INPUT),
-    opt!("cursor_hide_timeout", DEFER_INPUT),
+    opt!("cursor_hide_timeout", OptionHandling::Applied),
     opt!(
         "cursor_hide_on_keypress",
-        DEFER_INPUT,
+        OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
     opt!("axis_bind_apply_timeout", OptionHandling::Applied),
@@ -805,8 +805,8 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("cursor_size", DEFER_INPUT),
-    opt!("cursor_theme", DEFER_INPUT),
+    opt!("cursor_size", OptionHandling::Applied),
+    opt!("cursor_theme", OptionHandling::Applied),
     opt!("mouse_accel_profile", OptionHandling::Applied),
     opt!("mouse_accel_speed", OptionHandling::Applied),
     opt!("trackpad_accel_profile", OptionHandling::Applied),
@@ -1188,6 +1188,25 @@ fn apply_layout_option(
 ) {
     let trimmed = value.trim();
     match key {
+        "cursor_hide_timeout" => {
+            if let Some(value) =
+                parse_ranged_i32(key, trimmed, 0, 36000, file, line, raw_line, errors)
+            {
+                layout.cursor_hide_timeout = value as u32;
+            }
+        }
+        "cursor_hide_on_keypress" => {
+            if let Some(value) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.cursor_hide_on_keypress = value;
+            }
+        }
+        "cursor_size" => {
+            if let Some(size) = parse_ranged_i32(key, trimmed, 4, 512, file, line, raw_line, errors)
+            {
+                layout.cursor_size = size;
+            }
+        }
+        "cursor_theme" => layout.cursor_theme = trimmed.to_owned(),
         "tag_num" => {
             if let Some(count) = parse_ranged_i32(
                 key,

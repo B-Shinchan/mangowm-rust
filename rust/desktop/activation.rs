@@ -27,7 +27,18 @@ impl Desktop {
     pub(crate) fn spawn_environment(&mut self) -> Vec<(String, String)> {
         self.prune_activation_tokens();
         let (token, _) = self.xdg_activation.create_external_token(None);
-        let mut env = self.config.env.clone();
+        let mut env = vec![(
+            "XCURSOR_SIZE".into(),
+            self.config.layout.cursor_size.to_string(),
+        )];
+        if !self.config.layout.cursor_theme.is_empty() {
+            env.push((
+                "XCURSOR_THEME".into(),
+                self.config.layout.cursor_theme.clone(),
+            ));
+        }
+        // Explicit env entries win, as in config/reapply.c.
+        env.extend(self.config.env.iter().cloned());
         if let Some(backend) = self.session_backend {
             let kind = match backend {
                 crate::backend::BackendKind::Native => "native",
@@ -127,6 +138,25 @@ delegate_xdg_activation!(Desktop);
 mod tests {
     use super::*;
     use smithay::reexports::wayland_server::Display;
+
+    #[test]
+    fn explicit_cursor_env_overrides_layout_for_spawned_clients() {
+        let display = Display::<Desktop>::new().unwrap();
+        let mut desktop = Desktop::new(display.handle()).unwrap();
+        desktop.config.layout.cursor_theme = "Fixture".into();
+        desktop.config.layout.cursor_size = 48;
+        let vars: std::collections::HashMap<_, _> =
+            desktop.spawn_environment().into_iter().collect();
+        assert_eq!(vars["XCURSOR_SIZE"], "48");
+        assert_eq!(vars["XCURSOR_THEME"], "Fixture");
+        desktop
+            .config
+            .env
+            .push(("XCURSOR_SIZE".into(), "32".into()));
+        let vars: std::collections::HashMap<_, _> =
+            desktop.spawn_environment().into_iter().collect();
+        assert_eq!(vars["XCURSOR_SIZE"], "32");
+    }
 
     #[test]
     fn session_marker_follows_backend_even_with_conflicting_config() {

@@ -100,6 +100,11 @@ impl Desktop {
             || xkb_changed
             || repeat_changed
             || updated.key_bindings != self.config.key_bindings;
+        if updated.layout.cursor_hide_timeout != self.config.layout.cursor_hide_timeout
+            || updated.layout.cursor_hide_on_keypress != self.config.layout.cursor_hide_on_keypress
+        {
+            self.show_cursor(std::time::Instant::now());
+        }
         self.config = updated;
         if reset_once_rules {
             self.applied_once_window_rules.clear();

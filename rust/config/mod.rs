@@ -33,6 +33,10 @@ pub enum ConfigSourceKind {
 /// Runtime layout and gap parameters matching Mango `0.19.13` (`config.*` defaults).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayoutConfig {
+    pub cursor_hide_timeout: u32,
+    pub cursor_hide_on_keypress: bool,
+    pub cursor_size: i32,
+    pub cursor_theme: String,
     pub tag_count: usize,
     pub tag_carousel: bool,
     pub tag_gather: bool,
@@ -141,6 +145,10 @@ pub struct LayoutConfig {
 impl Default for LayoutConfig {
     fn default() -> Self {
         Self {
+            cursor_hide_timeout: 0,
+            cursor_hide_on_keypress: false,
+            cursor_size: 24,
+            cursor_theme: String::new(),
             tag_count: 9,
             tag_carousel: false,
             tag_gather: false,

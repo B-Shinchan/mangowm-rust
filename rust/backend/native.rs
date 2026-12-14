@@ -34,7 +34,7 @@ use smithay::{
             Color32F, ImportDma,
             element::{
                 Kind,
-                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                memory::MemoryRenderBufferRenderElement,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             },
             gles::GlesRenderer,
@@ -44,7 +44,6 @@ use smithay::{
         udev::{UdevBackend, UdevEvent, primary_gpu},
     },
     desktop::space::SpaceRenderElements,
-    input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{
@@ -59,10 +58,8 @@ use smithay::{
         wayland_server::{Display, backend::GlobalId},
     },
     render_elements,
-    utils::{DeviceFd, IsAlive, Logical, Point, Rectangle, Transform},
-    wayland::{
-        compositor::with_states, dmabuf::DmabufFeedbackBuilder, socket::ListeningSocketSource,
-    },
+    utils::{DeviceFd, Logical, Point, Rectangle, Transform},
+    wayland::{dmabuf::DmabufFeedbackBuilder, socket::ListeningSocketSource},
 };
 use tracing::{debug, error, info, warn};
 
@@ -73,8 +70,7 @@ use crate::{
 };
 
 const SUPPORTED_COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Argb8888, Fourcc::Xrgb8888];
-const CURSOR_SIZE: i32 = 64;
-const CURSOR_ARROW_HEIGHT: i32 = 16;
+
 const DRM_RESUME_RETRY_DELAY: Duration = Duration::from_millis(100);
 const DRM_RESUME_RETRIES: u8 = 10;
 
@@ -229,7 +225,6 @@ struct NativeState {
     session: LibSeatSession,
     primary_node: DrmNode,
     dmabuf_initialized: bool,
-    cursor_buffer: MemoryRenderBuffer,
     paused: bool,
     running: bool,
     clock: Instant,
@@ -323,47 +318,6 @@ pub(crate) fn next_output_origin(existing: &[Rectangle<i32, Logical>]) -> Point<
         .max()
         .unwrap_or(0);
     Point::from((x, 0))
-}
-
-fn render_cursor_pixels(pixels: &mut [u8]) {
-    pixels.fill(0);
-    for y in 0..CURSOR_ARROW_HEIGHT {
-        let max_x = if y < 11 {
-            y + 1
-        } else {
-            (CURSOR_ARROW_HEIGHT - y + 5).max(1)
-        }
-        .min(CURSOR_ARROW_HEIGHT);
-        for x in 0..max_x {
-            let offset = ((y * CURSOR_SIZE + x) * 4) as usize;
-            let border = x == 0 || y == 0 || x + 1 == max_x || y == CURSOR_ARROW_HEIGHT - 1;
-            let color = if border {
-                [20, 20, 20, 255]
-            } else {
-                [255, 255, 255, 255]
-            };
-            pixels[offset..offset + 4].copy_from_slice(&color);
-        }
-    }
-}
-
-fn default_cursor_buffer() -> MemoryRenderBuffer {
-    let mut buffer = MemoryRenderBuffer::new(
-        Fourcc::Argb8888,
-        (CURSOR_SIZE, CURSOR_SIZE),
-        1,
-        Transform::Normal,
-        None,
-    );
-    let mut render = buffer.render();
-    let _ = render.draw(|pixels| {
-        render_cursor_pixels(pixels);
-        Result::<_, ()>::Ok(vec![Rectangle::from_size(
-            (CURSOR_SIZE, CURSOR_SIZE).into(),
-        )])
-    });
-    drop(render);
-    buffer
 }
 
 fn resolve_render_node(node: DrmNode) -> DrmNode {
@@ -850,6 +804,7 @@ impl NativeState {
 
     fn send_frame_callbacks(&self, output: &Output) {
         let elapsed = self.clock.elapsed();
+        self.desktop.cursor_frames(output, elapsed);
         if self.desktop.session_lock.active() {
             if let Some(surface) = self.desktop.session_lock.surface(output) {
                 smithay::desktop::utils::send_frames_surface_tree(
@@ -1101,63 +1056,12 @@ impl NativeState {
     fn collect_output_elements<'a>(
         desktop: &Desktop,
         output: &Output,
-        cursor_buffer: &MemoryRenderBuffer,
         renderer: &mut NativeRenderer<'a>,
         animating: &mut bool,
     ) -> Vec<NativeRenderElements<'a>> {
-        let mut elements = Vec::new();
+        let mut elements: Vec<NativeRenderElements<'a>> =
+            desktop.cursor_elements(renderer, output, animating);
         let output_scale = output.current_scale().fractional_scale();
-        if let Some(output_geo) = desktop.space.output_geometry(output) {
-            let pointer_pos = desktop.pointer_location();
-            let in_output = pointer_pos.x >= f64::from(output_geo.loc.x)
-                && pointer_pos.x < f64::from(output_geo.loc.x + output_geo.size.w)
-                && pointer_pos.y >= f64::from(output_geo.loc.y)
-                && pointer_pos.y < f64::from(output_geo.loc.y + output_geo.size.h);
-
-            if in_output {
-                let local_pos = pointer_pos - output_geo.loc.to_f64();
-                match &desktop.cursor_status {
-                    CursorImageStatus::Hidden => {}
-                    CursorImageStatus::Named(_) => {
-                        let physical = local_pos.to_physical_precise_round(output_scale);
-                        if let Ok(cursor_elem) = MemoryRenderBufferRenderElement::from_buffer(
-                            renderer,
-                            physical,
-                            cursor_buffer,
-                            None,
-                            None,
-                            None,
-                            Kind::Cursor,
-                        ) {
-                            elements.push(NativeRenderElements::CursorMemory(cursor_elem));
-                        }
-                    }
-                    CursorImageStatus::Surface(surface) if surface.alive() => {
-                        let hotspot = with_states(surface, |states| {
-                            states
-                                .data_map
-                                .get::<CursorImageSurfaceData>()
-                                .map(|attrs| attrs.lock().unwrap().hotspot)
-                                .unwrap_or_default()
-                        });
-                        let origin =
-                            (local_pos - hotspot.to_f64()).to_physical_precise_round(output_scale);
-                        let tree: Vec<WaylandSurfaceRenderElement<NativeRenderer<'a>>> =
-                            render_elements_from_surface_tree(
-                                renderer,
-                                surface,
-                                origin,
-                                output_scale,
-                                1.0,
-                                Kind::Cursor,
-                            );
-                        elements.extend(tree.into_iter().map(NativeRenderElements::CursorSurface));
-                    }
-                    CursorImageStatus::Surface(_) => {}
-                }
-            }
-        }
-
         if let Some(bounds) = desktop.space.output_geometry(output) {
             let origin = bounds.loc;
             let wrap_layer = |element| {
@@ -1273,13 +1177,8 @@ impl NativeState {
             gpu.renderer(&self.primary_node, &render_node, Fourcc::Argb8888)?
         };
         let mut animating = false;
-        let elements = Self::collect_output_elements(
-            &self.desktop,
-            &output,
-            &self.cursor_buffer,
-            &mut renderer,
-            &mut animating,
-        );
+        let elements =
+            Self::collect_output_elements(&self.desktop, &output, &mut renderer, &mut animating);
 
         let backend = self.backends.get_mut(&node).expect("backend exists");
         let surface = backend
@@ -1426,7 +1325,6 @@ pub(crate) fn run_with_readiness(
         session,
         primary_node,
         dmabuf_initialized: false,
-        cursor_buffer: default_cursor_buffer(),
         paused: false,
         running: true,
         clock: Instant::now(),
@@ -1561,6 +1459,7 @@ pub(crate) fn run_with_readiness(
         let timeout = [
             repeat_timeout,
             idle_timeout,
+            state.desktop.cursor_timeout(now),
             state.retry_timeout(now),
             ipc.timeout(now),
             watcher.timeout(&state.desktop, &handle, now),
@@ -1571,6 +1470,7 @@ pub(crate) fn run_with_readiness(
         event_loop.dispatch(timeout, &mut state)?;
 
         let mut redraw_all = x11.dispatch(&mut state.desktop);
+        redraw_all |= state.desktop.expire_cursor(Instant::now());
         let session_events = std::mem::take(&mut state.session_events);
         for event in session_events {
             let activated = matches!(event, SessionEvent::ActivateSession);
@@ -2016,18 +1916,6 @@ mod tests {
             refresh: 0,
         };
         assert_eq!(mode_frame_duration(invalid), Duration::from_secs(1));
-    }
-
-    #[test]
-    fn default_cursor_pixels_fill_64x64_plane_with_arrow_origin() {
-        let mut pixels = vec![0u8; (CURSOR_SIZE * CURSOR_SIZE * 4) as usize];
-        render_cursor_pixels(&mut pixels);
-
-        assert_eq!(&pixels[0..4], &[20, 20, 20, 255]);
-        let inner = ((4 * CURSOR_SIZE + 2) * 4) as usize;
-        assert_eq!(&pixels[inner..inner + 4], &[255, 255, 255, 255]);
-        let padding = ((CURSOR_SIZE - 1) * CURSOR_SIZE * 4) as usize;
-        assert_eq!(&pixels[padding..padding + 4], &[0, 0, 0, 0]);
     }
 
     #[test]

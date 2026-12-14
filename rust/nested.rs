@@ -27,6 +27,13 @@ use crate::{
     config::MangoConfig, desktop::Desktop, ipc, layer_shell::LayerPass, protocols::ClientState,
 };
 
+smithay::render_elements! {
+    NestedElement<=GlesRenderer>;
+    Space = crate::desktop::scene::SceneElement<GlesRenderer>,
+    CursorSurface = smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement<GlesRenderer>,
+    CursorMemory = smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement<GlesRenderer>,
+}
+
 const REFRESH_HZ: u64 = 60;
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / REFRESH_HZ);
 
@@ -79,6 +86,7 @@ pub(crate) fn run_with_readiness(
     let mut desktop = Desktop::new_with_config(display.handle(), config)?;
     let (mut backend, host) = winit::init::<GlesRenderer>()?;
     backend.window().set_title("Mango Rust");
+    backend.window().set_cursor_visible(false);
 
     let mode = Mode {
         size: backend.window_size(),
@@ -165,6 +173,7 @@ pub(crate) fn run_with_readiness(
             frame_timeout,
             repeat_timeout,
             idle_timeout,
+            desktop.cursor_timeout(now),
             ipc.timeout(now),
             watcher.timeout(&desktop, &handle, now),
         ]
@@ -172,6 +181,7 @@ pub(crate) fn run_with_readiness(
         .flatten()
         .min();
         event_loop.dispatch(timeout, &mut ready)?;
+        redraw_pending |= desktop.expire_cursor(Instant::now());
         for stream in ready.clients.drain(..) {
             let client_state = Arc::new(ClientState::for_connection(&stream));
             if let Err(error) = desktop.display.insert_client(stream, client_state) {
@@ -342,17 +352,14 @@ fn draw(
             );
             desktop.config.layout.root_color.to_premultiplied()
         };
+        let mut frame: Vec<NestedElement> =
+            desktop.cursor_elements(renderer, output, &mut animating);
+        frame.extend(elements.into_iter().map(NestedElement::Space));
         let (renderer, mut framebuffer) = backend
             .bind()
             .map_err(|error| io::Error::other(format!("binding nested frame: {error}")))?;
         damage
-            .render_output(
-                renderer,
-                &mut framebuffer,
-                buffer_age,
-                &elements,
-                clear_color,
-            )?
+            .render_output(renderer, &mut framebuffer, buffer_age, &frame, clear_color)?
             .damage
     };
     // The tracker accounts for buffer age. Winit converts physical rectangles
@@ -364,6 +371,7 @@ fn draw(
             .map_err(|error| io::Error::other(format!("presenting nested frame: {error}")))?;
     }
 
+    desktop.cursor_frames(output, elapsed);
     if desktop.session_lock.active() {
         if damaged {
             desktop

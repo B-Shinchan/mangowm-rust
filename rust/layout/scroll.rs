@@ -624,6 +624,11 @@ impl ScrollerState {
         }
     }
 
+    pub(crate) fn proportion(&self, id: u64) -> Option<f32> {
+        let (stack, _) = self.find_member(id)?;
+        Some(self.stacks[stack][0].proportion)
+    }
+
     fn find_member(&self, client_id: u64) -> Option<(usize, usize)> {
         for (s_idx, stack) in self.stacks.iter().enumerate() {
             for (m_idx, member) in stack.iter().enumerate() {

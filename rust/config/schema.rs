@@ -407,7 +407,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         GlobalValueKind::BoolInt
     ),
     opt!("jump_labels", DEFER_OVERVIEW),
-    opt!("focus_on_activate", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!(
+        "focus_on_activate",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!(
         "sloppy_focus",
         OptionHandling::Applied,
@@ -1650,6 +1654,11 @@ fn apply_layout_option(
         "center_when_single_stack" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.center_when_single_stack = v;
+            }
+        }
+        "focus_on_activate" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.focus_on_activate = v;
             }
         }
         "auto_reload_config" => {

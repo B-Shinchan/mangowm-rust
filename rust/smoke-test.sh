@@ -713,14 +713,14 @@ EOF
     local c2=$!
     extra_pids+=("$c1" "$c2")
 
-    timeout 15 python3 - "$mmsg_bin" "$sub_ipc" <<'PY'
+    timeout 15 python3 - "$mmsg_bin" "$sub_ipc" "$mode" "$cfg_file" <<'PY'
 import json
 import os
 import subprocess
 import sys
 import time
 
-mmsg, ipc_path = sys.argv[1:]
+mmsg, ipc_path, mode, config_path = sys.argv[1:]
 env = {**os.environ, "MANGO_INSTANCE_SIGNATURE": ipc_path}
 
 clients = []
@@ -744,6 +744,19 @@ expected_master_w = int((mon["width"] + 20) * 0.6) - 20
 assert master["width"] == expected_master_w, (master["width"], expected_master_w)
 tags = json.loads(subprocess.check_output([mmsg, "get", "tags", mon["name"]], env=env, timeout=2))["tags"]
 assert tags[0]["layout"] == "T" and tags[1]["layout"] == "RT", tags
+if mode == "conf":
+    from pathlib import Path
+    config = Path(config_path)
+    replacement = config.with_suffix(".new")
+    replacement.write_text(config.read_text().replace("gap_outer_horizontal=40", "gap_outer_horizontal=60"))
+    replacement.replace(config)
+    for _ in range(50):
+        windows = json.loads(subprocess.check_output([mmsg, "get", "all-clients"], env=env, timeout=2))["clients"]
+        if len(windows) == 2 and min(w["x"] for w in windows) == 60:
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError(("automatic gap reload", windows))
 PY
 
     kill "$c1" "$c2" "$sub_pid" 2>/dev/null || true
@@ -1035,6 +1048,7 @@ try:
     # 3. Verify set_proportion + switch_proportion_preset on multi-stack strip, then stack/unstack & resize!
     assert call("dispatch", "set_proportion,0.4") == {"success": True}
     after_prop = wait_clients(2)
+    assert abs(after_prop[id2]["scroller_proportion"] - 0.4) < 1e-6
     if orient == "scroller":
         assert after_prop[id2]["width"] == int(max_main * 0.4), (after_prop[id2], max_main)
     else:
@@ -1042,6 +1056,7 @@ try:
 
     assert call("dispatch", "switch_proportion_preset") == {"success": True}
     after_preset = wait_clients(2)
+    assert abs(after_preset[id2]["scroller_proportion"] - 0.5) < 1e-6
     if orient == "scroller":
         assert after_preset[id2]["width"] == int(max_main * 0.5), (after_preset[id2], max_main)
     else:

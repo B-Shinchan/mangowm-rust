@@ -114,6 +114,7 @@ pub(crate) struct ClientWindow {
     focused_opacity: Option<f32>,
     unfocused_opacity: Option<f32>,
     allow_csd: bool,
+    tag_silent: bool,
     activation_bypass: bool,
     float_geometry: Option<Rectangle<i32, Logical>>,
     tiled_geometry: Rectangle<i32, Logical>,
@@ -432,6 +433,7 @@ impl Desktop {
             focused_opacity: None,
             unfocused_opacity: None,
             allow_csd: false,
+            tag_silent: false,
             activation_bypass: false,
             float_geometry: None,
             mapped: false,
@@ -663,6 +665,7 @@ impl Desktop {
                 });
             }
         }
+        entry.tag_silent = tag_silent;
         if let Some(tags) = rule_tags {
             entry.tags = tags;
         }
@@ -1311,6 +1314,19 @@ impl Desktop {
         self.output_states
             .active_name()
             .or_else(|| self.space.outputs().next().map(Output::name))
+    }
+
+    pub(crate) fn scroller_proportion(&self, entry: &ClientWindow) -> f32 {
+        let state = self.state_for_name(entry.output_name.as_deref());
+        let tag = if state.view.intersects(entry.tags) {
+            state.view.first()
+        } else {
+            entry.tags.first()
+        };
+        state.scroller_states[tag]
+            .as_ref()
+            .and_then(|s| s.proportion(entry.id))
+            .unwrap_or(state.scroller_defaults[tag].default_proportion)
     }
 
     fn state_for_name(&self, name: Option<&str>) -> &OutputState {

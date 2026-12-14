@@ -375,6 +375,7 @@ fn client(desktop: &Desktop, entry: &ClientWindow) -> Value {
         "is_xwayland": is_xwayland,
         "is_visible": is_visible,
         "is_focused": desktop.focused() == Some(&entry.window),
+        "scroller_proportion": desktop.scroller_proportion(entry),
         "is_fakefullscreen": entry.fake_fullscreen,
         "is_fullscreen": entry.presentation == Presentation::Fullscreen,
         "is_maximized": entry.presentation == Presentation::Maximized,

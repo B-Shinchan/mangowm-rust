@@ -108,7 +108,10 @@ impl XdgActivationHandler for Desktop {
                 .user_data
                 .get::<AuthorizedActivation>()
                 .is_some_and(|allowed| allowed.0);
-        if authorized || self.windows[index].activation_bypass {
+        if self.config.layout.focus_on_activate
+            && !self.windows[index].tag_silent
+            && (authorized || self.windows[index].activation_bypass)
+        {
             let id = self.windows[index].id;
             self.unminimize(index);
             self.focus_by_id(id);

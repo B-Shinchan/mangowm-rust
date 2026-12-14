@@ -313,9 +313,28 @@ mod enabled {
             self.restore_x11_surface(&window);
         }
 
-        fn resize_request(&mut self, _: XwmId, _: X11Surface, _: u32, _: ResizeEdge) {}
+        fn resize_request(&mut self, _: XwmId, surface: X11Surface, button: u32, edge: ResizeEdge) {
+            use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge as Edge;
+            let edge = match edge {
+                ResizeEdge::Top => Edge::Top,
+                ResizeEdge::Bottom => Edge::Bottom,
+                ResizeEdge::Left => Edge::Left,
+                ResizeEdge::Right => Edge::Right,
+                ResizeEdge::TopLeft => Edge::TopLeft,
+                ResizeEdge::TopRight => Edge::TopRight,
+                ResizeEdge::BottomLeft => Edge::BottomLeft,
+                ResizeEdge::BottomRight => Edge::BottomRight,
+            };
+            self.start_x11_drag(
+                &surface,
+                button,
+                crate::window_state::DragOperation::Resize(edge),
+            );
+        }
 
-        fn move_request(&mut self, _: XwmId, _: X11Surface, _: u32) {}
+        fn move_request(&mut self, _: XwmId, surface: X11Surface, button: u32) {
+            self.start_x11_drag(&surface, button, crate::window_state::DragOperation::Move);
+        }
 
         fn disconnected(&mut self, id: XwmId) {
             self.remove_x11_session(id);

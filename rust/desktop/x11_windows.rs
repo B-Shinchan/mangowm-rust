@@ -14,6 +14,41 @@ impl Desktop {
             .position(|entry| entry.window.x11_surface() == Some(surface))
     }
 
+    pub(crate) fn start_x11_drag(
+        &mut self,
+        surface: &X11Surface,
+        button: u32,
+        operation: DragOperation,
+    ) {
+        // EWMH sends X button numbers, not a Wayland serial. Require the
+        // live implicit grab to belong to this precise XWayland surface.
+        let Some(start) = self.seat.get_pointer().and_then(|p| p.grab_start_data()) else {
+            return;
+        };
+        let Some((mut root, _)) = start.focus else {
+            return;
+        };
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        let expected = match button {
+            1 => 0x110,
+            2 => 0x112,
+            3 => 0x111,
+            _ => return,
+        };
+        if start.button != expected || surface.wl_surface().as_ref() != Some(&root) {
+            return;
+        }
+        let Some(index) = self.x11_window_index(surface) else {
+            return;
+        };
+        let entry = &self.windows[index];
+        if entry.mapped && !entry.minimized() && entry.presentation == Presentation::Tiled {
+            self.begin_drag(index, start.button, start.location, operation);
+        }
+    }
+
     pub(crate) fn add_x11_surface(&mut self, surface: X11Surface) {
         let Some(wl_surface) = surface.wl_surface() else {
             return;
@@ -85,6 +120,7 @@ impl Desktop {
             focused_opacity: None,
             unfocused_opacity: None,
             allow_csd: false,
+            tag_silent: false,
             activation_bypass: false,
             float_geometry: floating.then_some(geometry),
             tiled_geometry: Rectangle::default(),

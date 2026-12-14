@@ -371,7 +371,10 @@ fn live_config_shrinks_views_and_reapplies_monitor_rules() {
     assert_eq!(desktop.layout_for("DP-1", 3), Layout::Monocle);
     assert_eq!(desktop.output_states.master_settings_for("DP-1", 3).0, 3);
     assert_eq!(desktop.layout_for("DP-1", 30), Layout::Tile);
-    assert!(desktop.set_option("focus_on_activate", "0").is_err());
+    assert!(desktop.set_option("focus_on_activate", "bad").is_err());
+    assert!(desktop.config.layout.focus_on_activate);
+    desktop.set_option("focus_on_activate", "0").unwrap();
+    assert!(!desktop.config.layout.focus_on_activate);
 }
 
 fn tap_key(desktop: &mut Desktop, code: Keycode, time: &mut u32) {

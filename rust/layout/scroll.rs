@@ -624,6 +624,29 @@ impl ScrollerState {
         }
     }
 
+    pub(crate) fn drop_next_to(
+        &mut self,
+        id: u64,
+        target: u64,
+        before: bool,
+        in_stack: bool,
+        defaults: TagScrollerDefaults,
+    ) {
+        self.remove_client(id);
+        let Some((column, row)) = self.find_member(target) else {
+            return;
+        };
+        let member = ScrollerMember::new(id, defaults);
+        let offset = usize::from(!before);
+        if in_stack {
+            let width = self.stacks[column][0].proportion;
+            self.stacks[column].insert(row + offset, member);
+            self.stacks[column][0].proportion = width;
+        } else {
+            self.stacks.insert(column + offset, vec![member]);
+        }
+    }
+
     pub(crate) fn proportion(&self, id: u64) -> Option<f32> {
         let (stack, _) = self.find_member(id)?;
         Some(self.stacks[stack][0].proportion)
@@ -800,6 +823,22 @@ mod tests {
 
     fn rect_for(rects: &[(u64, Rectangle<i32, Logical>)], id: u64) -> Rectangle<i32, Logical> {
         rects.iter().find(|(cid, _)| *cid == id).unwrap().1
+    }
+
+    #[test]
+    fn drop_into_stack_then_detach_before_it_preserves_target_width() {
+        let defaults = TagScrollerDefaults::from(&LayoutConfig::default());
+        let mut strip = ScrollerState::new();
+        let mut head = ScrollerMember::new(1, defaults);
+        head.proportion = 0.37;
+        strip.stacks.push(vec![head]);
+        strip.drop_next_to(2, 1, true, true, defaults);
+        assert_eq!(strip.stack_head_id(1), Some(2));
+        assert_eq!(strip.proportion(1), Some(0.37));
+        strip.drop_next_to(2, 1, true, false, defaults);
+        assert_eq!(strip.stack_head_id(1), Some(1));
+        assert_eq!(strip.strip_order(), vec![2, 1]);
+        assert_eq!(strip.proportion(1), Some(0.37));
     }
 
     #[test]

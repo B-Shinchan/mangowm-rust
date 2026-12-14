@@ -179,6 +179,7 @@ impl Desktop {
                     && !view.intersects(e.tags)
             })
             .map(|e| (e, e.content_geometry.loc, true));
+        let drop_target = self.tile_drop_target();
         for (entry, location, leaving) in visible.chain(leaving) {
             let window = &entry.window;
             let running = entry.motion.advance(now, cfg);
@@ -187,9 +188,20 @@ impl Desktop {
             }
             *animating |= running;
             let geometry = window.geometry();
-            let displayed = entry
-                .motion
-                .geometry(Rectangle::new(location, geometry.size));
+            let displayed =
+                if let Some(drag) = self.drag.filter(|d| d.from_tile && d.id == entry.id) {
+                    let source = self
+                        .space
+                        .outputs()
+                        .find(|o| entry.output_name.as_ref() == Some(&o.name()))
+                        .and_then(|o| self.space.output_geometry(o))
+                        .unwrap_or(bounds);
+                    drop_target::card(drag.geometry, source, self.pointer_location())
+                } else {
+                    entry
+                        .motion
+                        .geometry(Rectangle::new(location, geometry.size))
+                };
             let origin = displayed.loc - bounds.loc;
             let resizing = displayed.size != geometry.size;
             let active = focused == Some(window);
@@ -233,6 +245,13 @@ impl Desktop {
                         ),
                     ))
                 };
+            if let Some(target) = drop_target.filter(|target| target.id == entry.id) {
+                let zone = Rectangle::new(target.zone.loc - bounds.loc - origin, target.zone.size);
+                elements.insert(
+                    0,
+                    Rounded::plain(solid(&mut solids[9], zone, cfg.drop_color)),
+                );
+            }
             let radius = if entry.presentation == Presentation::Fullscreen
                 || entry.no_radius
                 || (hide_single_radius

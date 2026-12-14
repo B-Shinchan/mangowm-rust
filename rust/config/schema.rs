@@ -398,10 +398,18 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::BoolInt
     ),
-    opt!("snap_distance", DEFER_WM),
-    opt!("enable_floating_snap", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!("snap_distance", OptionHandling::Applied),
+    opt!(
+        "enable_floating_snap",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("float_full_to_top", DEFER_WM, GlobalValueKind::BoolInt),
-    opt!("drag_tile_to_tile", DEFER_WM, GlobalValueKind::BoolInt),
+    opt!(
+        "drag_tile_to_tile",
+        OptionHandling::Applied,
+        GlobalValueKind::BoolInt
+    ),
     opt!("hotarea_size", DEFER_WM),
     opt!("hotarea_corner", DEFER_WM),
     opt!("enable_hotarea", DEFER_WM, GlobalValueKind::BoolInt),
@@ -570,7 +578,11 @@ pub(crate) const GLOBAL_OPTIONS: &[GlobalOptionSpec] = &[
         OptionHandling::Applied,
         GlobalValueKind::Color
     ),
-    opt!("drop_color", DEFER_RENDER, GlobalValueKind::Color),
+    opt!(
+        "drop_color",
+        OptionHandling::Applied,
+        GlobalValueKind::Color
+    ),
     opt!("split_color", DEFER_RENDER, GlobalValueKind::Color),
     opt!(
         "focus_color",
@@ -1468,7 +1480,8 @@ fn apply_layout_option(
                 );
             }
         }
-        "global_color"
+        "drop_color"
+        | "global_color"
         | "overlay_color"
         | "shadows_color"
         | "scratchpad_color"
@@ -1479,6 +1492,7 @@ fn apply_layout_option(
             {
                 match key {
                     "shadows_color" => layout.shadows_color = c,
+                    "drop_color" => layout.drop_color = c,
                     "global_color" => layout.global_color = c,
                     "overlay_color" => layout.overlay_color = c,
                     "scratchpad_color" => layout.scratchpad_color = c,
@@ -1688,6 +1702,22 @@ fn apply_layout_option(
         "scratchpad_cross_monitor" => {
             if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
                 layout.scratchpad_cross_monitor = v;
+            }
+        }
+        "drag_tile_to_tile" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.drag_tile_to_tile = v;
+            }
+        }
+        "enable_floating_snap" => {
+            if let Some(v) = parse_strict_bool(key, trimmed, file, line, raw_line, errors) {
+                layout.enable_floating_snap = v;
+            }
+        }
+        "snap_distance" => {
+            if let Some(v) = parse_ranged_i32(key, trimmed, 0, 99999, file, line, raw_line, errors)
+            {
+                layout.snap_distance = v;
             }
         }
         "auto_reload_config" => {

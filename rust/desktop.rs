@@ -1,6 +1,7 @@
 mod activation;
 mod arrangement;
 mod config_runtime;
+mod drop_target;
 mod output_state;
 pub(crate) mod scene;
 mod scratchpad;
@@ -105,7 +106,7 @@ pub(crate) struct ClientWindow {
     opening: std::cell::Cell<Option<std::time::Instant>>,
     motion: scene::motion::Motion,
     focus_transition: std::cell::Cell<Option<scene::focus::Transition>>,
-    effects: std::cell::RefCell<[smithay::backend::renderer::element::solid::SolidColorBuffer; 9]>,
+    effects: std::cell::RefCell<[smithay::backend::renderer::element::solid::SolidColorBuffer; 10]>,
     no_border: bool,
     border_width: i32,
     content_geometry: Rectangle<i32, Logical>,
@@ -1226,9 +1227,21 @@ impl Desktop {
         if self.drag.is_some() || self.session_lock.active() {
             return;
         }
+        let from_tile = matches!(operation, DragOperation::Move)
+            && !self.windows[index].floating
+            && self.config.layout.drag_tile_to_tile;
+        let saved_float = self.windows[index].float_geometry;
         let tiled = matches!(operation, DragOperation::TileResize { .. });
         if !tiled && !self.windows[index].floating && !self.make_floating(index, false) {
             return;
+        }
+        if from_tile {
+            // Keep the committed content size throughout the grab. Scale only
+            // the scene card, even when there is a saved floating rectangle.
+            let entry = &mut self.windows[index];
+            let mut rect = entry.content_geometry;
+            rect.loc = point.to_i32_round() - Point::from((rect.size.w / 2, rect.size.h / 2));
+            entry.float_geometry = Some(rect);
         }
         let entry = &self.windows[index];
         let geometry = if tiled {
@@ -1255,6 +1268,8 @@ impl Desktop {
             }
         }
         self.drag = Some(WindowDrag {
+            from_tile,
+            saved_float,
             id: entry.id,
             button,
             operation,
@@ -1330,6 +1345,7 @@ impl Desktop {
         if button.is_some_and(|button| drag.button != button) {
             return;
         }
+        let drop_target = button.and_then(|_| self.tile_drop_target());
         self.drag = None;
         if let DragOperation::TileResize {
             layout: Layout::Dwindle,
@@ -1345,7 +1361,7 @@ impl Desktop {
         {
             tree.end_drag_resize();
         }
-        let destination = if matches!(drag.operation, DragOperation::Move) {
+        let destination = if button.is_some() && matches!(drag.operation, DragOperation::Move) {
             self.space
                 .output_under(self.pointer_location())
                 .next()
@@ -1369,6 +1385,14 @@ impl Desktop {
                 entry.output_name = Some(name.clone());
                 self.output_states.set_active(name);
             }
+        }
+        if drag.from_tile {
+            self.finish_tile_drop(drag, drop_target);
+        } else if button.is_some()
+            && self.config.layout.enable_floating_snap
+            && !matches!(drag.operation, DragOperation::TileResize { .. })
+        {
+            self.snap_floating(drag.id);
         }
         self.relayout();
     }

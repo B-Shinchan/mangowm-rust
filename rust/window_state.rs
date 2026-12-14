@@ -178,6 +178,8 @@ pub(crate) enum DragOperation {
 
 #[derive(Clone, Copy)]
 pub(crate) struct WindowDrag {
+    pub(crate) from_tile: bool,
+    pub(crate) saved_float: Option<Rectangle<i32, Logical>>,
     pub(crate) id: u64,
     pub(crate) button: u32,
     pub(crate) operation: DragOperation,
@@ -301,6 +303,8 @@ mod tests {
             let pointer = position.into();
             assert_eq!(resize_corner(geometry, pointer), edge);
             let drag = WindowDrag {
+                from_tile: false,
+                saved_float: None,
                 id: 1,
                 button: 0x111,
                 operation: DragOperation::Resize(edge),
